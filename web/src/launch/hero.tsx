@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, LoaderCircle } from "lucide
 import { Link } from "react-router-dom";
 import { cx } from "../components/ui";
 import type { RepoCheck } from "../lib/github";
+import { ChainStage, STAGE_VIEWBOX } from "./stage";
 import { ChainVisual } from "./visuals";
 
 type Funding = "self" | "community" | null;
@@ -28,24 +29,22 @@ export function HeroScreen({ screen, ctx }: { screen: "start" | "fund"; ctx: Her
   return (
     <section className="relative flex min-h-0 flex-1 flex-col">
       <div className="relative z-10 flex shrink-0 flex-col items-center text-center">
-        <h1 className={cx(DISPLAY, "text-[36px] leading-[1] sm:text-[52px] lg:text-[60px]")}>
+        <h1 className={cx(DISPLAY, "text-[36px] leading-[1] [view-transition-name:hero-title] sm:text-[52px] lg:text-[60px]")}>
           {start ? "Get your contract attacked" : "Fund the audit"}
           <span className="block text-faint">{start ? "before someone else does." : "yourself, or with your community."}</span>
         </h1>
-        <p className="mt-4 max-w-[540px] text-[15px] leading-relaxed text-ink-2">
+        <p className="mt-4 max-w-[540px] text-[15px] leading-relaxed text-ink-2 [view-transition-name:hero-sub]">
           {start
             ? "AI agents attack it in an isolated sandbox. Every finding comes with a test that proves it. You pay, or your community does."
             : "Pay for it yourself, or open a public campaign where every donation is listed. Nothing is charged now."}
         </p>
-        <div className="mt-5 flex w-full justify-center">{start ? <CommandBar ctx={ctx} /> : <FundBar ctx={ctx} />}</div>
+        <div className="mt-5 flex w-full justify-center [view-transition-name:hero-bar]">{start ? <CommandBar ctx={ctx} /> : <FundBar ctx={ctx} />}</div>
       </div>
 
-      {/* the visual takes whatever height is left, so the screen never scrolls */}
-      <div className="relative -mx-5 mt-3 min-h-[120px] flex-1 lg:-mx-16 lg:-mt-4">
-        <div className="absolute inset-0"><ChainVisual mode={start ? "attack" : "fund"} viewBox={start ? "130 50 940 515" : undefined} /></div>
-      </div>
+      {/* the stage: the same place and view as on the campaign page */}
+      <ChainStage><ChainVisual mode={start ? "attack" : "fund"} viewBox={start ? STAGE_VIEWBOX : undefined} /></ChainStage>
 
-      <div className={cx("hidden shrink-0 flex-wrap items-center justify-center gap-x-8 gap-y-1 pt-2", start && "sm:flex")}>
+      <div className={cx("absolute inset-x-0 bottom-0 hidden flex-wrap items-center justify-center gap-x-8 gap-y-1", start && "sm:flex")}>
         <span className="font-mono text-[10.5px] tracking-[0.16em] text-faint uppercase">What attacks your contract</span>
         {["Slither", "Mythril", "Echidna", "Medusa", "Foundry", "Claude"].map((t) => (
           <span key={t} className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink/30">{t}</span>
@@ -76,7 +75,7 @@ function CommandBar({ ctx }: { ctx: HeroCtx }) {
         </div>
         <button onClick={ctx.next} className={GO}>Start <ArrowRight size={16} /></button>
       </div>
-      <Link to="/c/demo" className="inline-flex items-center gap-1 text-[13px] font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
+      <Link to="/c/demo" viewTransition className="inline-flex items-center gap-1 text-[13px] font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
         or see a campaign first <ArrowUpRight size={14} />
       </Link>
     </div>

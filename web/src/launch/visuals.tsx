@@ -130,7 +130,6 @@ function ChainStill({ mode, viewBox, reduce }: { mode: VisualMode; viewBox: stri
         const me = b.k === 0;
         return (
           <g key={b.k} opacity={me ? 1 : 0.85 - Math.abs(b.k) * 0.15}>
-            {me && <ellipse cx={b.x} cy={b.y + 20} rx={150} ry={60} fill={LIME} opacity={0.5} style={{ filter: "blur(30px)" }} />}
             <path d={g.left} fill={me ? "#a9e11a" : "#e4e6ea"} stroke={INK} strokeOpacity={me ? 0.9 : 0.25} />
             <path d={g.right} fill={me ? "#93cc0c" : "#d7dade"} stroke={INK} strokeOpacity={me ? 0.9 : 0.25} />
             <path d={g.top} fill={me ? LIME : "#f6f7f8"} stroke={INK} strokeOpacity={me ? 0.9 : 0.25} />
@@ -224,7 +223,6 @@ function AttackScene({ viewBox }: { viewBox: string }) {
   const leftRef = useRef<SVGPathElement>(null);
   const rightRef = useRef<SVGPathElement>(null);
   const flashRef = useRef<SVGPathElement>(null);
-  const glowRef = useRef<SVGEllipseElement>(null);
   const crackRefs = useRef<(SVGPathElement | null)[]>([]);
   const sparkRefs = useRef<(SVGCircleElement | null)[]>([]);
   const ringRefs = useRef<(SVGEllipseElement | null)[]>([]);
@@ -305,8 +303,6 @@ function AttackScene({ viewBox }: { viewBox: string }) {
       topRef.current?.setAttribute("fill", mix(LIME, "#ff5a4f", d));
       leftRef.current?.setAttribute("fill", mix("#a9e11a", RED, d));
       rightRef.current?.setAttribute("fill", mix("#93cc0c", "#b8222b", d));
-      glowRef.current?.setAttribute("fill", mix(LIME, "#ff3b30", d));
-      glowRef.current?.setAttribute("opacity", String(0.5 + d * 0.25 + (state === "breached" ? Math.sin(now / 90) * 0.12 : 0)));
       shake *= Math.exp(-9 * dt);
       const tremor = state === "breached" ? 1.2 : 0;
       cubeRef.current?.setAttribute("transform", `translate(${(Math.random() - 0.5) * (shake * 10 + tremor)} ${(Math.random() - 0.5) * (shake * 6 + tremor) + shake * 3})`);
@@ -391,7 +387,6 @@ function AttackScene({ viewBox }: { viewBox: string }) {
         </g>
       ))}
 
-      <ellipse ref={glowRef} cx={vx} cy={BY + 30} rx={190} ry={70} fill={LIME} opacity={0.5} style={{ filter: "blur(34px)" }} />
       {Array.from({ length: RINGS }, (_, i) => (
         <ellipse key={i} ref={(el) => { ringRefs.current[i] = el; }} cx={hit.x} cy={hit.y} rx={10} ry={6} fill="none" strokeWidth={2.5} opacity={0} />
       ))}

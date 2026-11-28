@@ -11,7 +11,7 @@ const STEPS = ["Wallet", "Code", "Funding"];
 export function PageChrome({ step, onHome }: { step: number; onHome: () => void }) {
   return (
     <>
-      <Link to="/launch" onClick={onHome} aria-label="BreachZero" className="fixed top-5 left-6 z-30 flex items-center gap-2 text-ink/55 transition-colors hover:text-ink">
+      <Link to="/launch" onClick={onHome} aria-label="BreachZero" className="fixed top-5 left-6 z-30 flex items-center gap-2 text-ink/55 transition-colors [view-transition-name:corner-logo] hover:text-ink">
         <Mark size={18} color="currentColor" />
         <span className="font-display text-[14px] font-bold tracking-[-0.01em]">BreachZero</span>
       </Link>

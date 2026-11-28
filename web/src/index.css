@@ -354,3 +354,27 @@
   mask-composite: intersect;
   -webkit-mask-composite: source-in;
 }
+
+/*
+  Page-to-page transitions (/launch <-> /c/:id). Elements with the same view-transition name on
+  both pages (logo, headline, line, bar, the chain stage) blend in place; the rest cross-fades.
+*/
+::view-transition-group(*) {
+  animation-duration: 0.6s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.45s;
+}
+::view-transition-old(chain-stage),
+::view-transition-new(chain-stage) {
+  animation-duration: 0.7s;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
