@@ -1,4 +1,4 @@
-import { LayoutGrid, Plus, Radar, ScanSearch, Settings as SettingsIcon } from "lucide-react";
+import { HandCoins, LayoutGrid, Plus, Radar, ScanSearch, Settings as SettingsIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useMatch } from "react-router-dom";
 import { useApi, type SystemInfo } from "../lib/api";
@@ -9,6 +9,7 @@ const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
   { to: "/audits", label: "Audits", icon: ScanSearch },
   { to: "/monitoring", label: "Monitoring", icon: Radar },
+  { to: "/launch", label: "Request an audit", icon: HandCoins },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 

@@ -10,9 +10,10 @@
     <script>
       // The start-up splash plays once per tab session (or whenever ?intro is in the URL).
       // Deciding here, before anything paints, keeps the first frame black instead of flashing the app.
+      // Public campaign pages (/c/...) skip it: people arriving from a shared link go straight in.
       (function () {
         try {
-          if (/[?&]intro\b/.test(location.search) || !sessionStorage.getItem("bz-intro-seen")) {
+          if (/[?&]intro\b/.test(location.search) || (!sessionStorage.getItem("bz-intro-seen") && !/^\/c\//.test(location.pathname))) {
             document.documentElement.classList.add("bz-boot");
           }
         } catch (e) {}
