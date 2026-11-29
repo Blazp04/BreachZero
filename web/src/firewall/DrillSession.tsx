@@ -13,7 +13,7 @@ import { Finale } from "./Finale";
 import { doneSteps, failedSteps, type DrillState, type StepView } from "./model";
 import { TILE } from "./parts";
 import { ActTrack, Story } from "./Story";
-import { StepStrip, TimelineStory } from "./Timeline";
+import { StepStrip, TimelineStory, type View } from "./Timeline";
 import { useDemoMode } from "../lib/mode";
 import type { DrillSession as SessionRow } from "./types";
 import { useDrillFeed, type DrillFeed } from "./useDrillFeed";
@@ -56,6 +56,8 @@ export function DrillSession({ id }: { id: string }) {
   const moving = playback === "live" || playback === "replay";
   // In Demo mode the drill is told as a timeline, like a monitoring session, without its acts.
   const { demo: timeline } = useDemoMode();
+  // The steps the timeline list has on screen, framed in the strip above it.
+  const [view, setView] = useState<View>(null);
   useTick(playback === "live", 500);
 
   const row = detail.data?.summary;
@@ -159,12 +161,12 @@ export function DrillSession({ id }: { id: string }) {
         <>
           <div ref={top} className={cx(TILE, "mb-3 flex shrink-0 scroll-mt-4 flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3")}>
             <div className="min-w-0 flex-1 basis-[420px]">
-              {timeline ? (s.steps.length ? <StepStrip s={s} moving={moving} selected={selected?.id ?? null} onPick={pick} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>) : s.acts.length ? <ActTrack s={s} moving={moving} selectedAct={selected?.act ?? null} onJump={(act) => { const first = s.steps.find((st) => st.act === act); if (first) pick(first.id); }} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>}
+              {timeline ? (s.steps.length ? <StepStrip s={s} moving={moving} selected={selected?.id ?? null} onPick={pick} view={tab === "story" ? view : null} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>) : s.acts.length ? <ActTrack s={s} moving={moving} selectedAct={selected?.act ?? null} onJump={(act) => { const first = s.steps.find((st) => st.act === act); if (first) pick(first.id); }} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>}
             </div>
             <Progress s={s} done={done} total={total} moving={moving} />
           </div>
           {timeline
-            ? <TimelineStory s={s} selected={selected} onPick={pick} follow={following} moving={moving} />
+            ? <TimelineStory s={s} selected={selected} onPick={pick} follow={following} moving={moving} onView={setView} />
             : <Story s={s} selected={selected} onPick={pick} follow={following} moving={moving} />}
         </>
       )}

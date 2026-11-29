@@ -5,7 +5,7 @@
  */
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "../components/ui";
 import { plural } from "../lib/format";
 import { offset } from "../monitor/model";
@@ -38,20 +38,42 @@ function blocksOf(steps: StepView[]): number[] {
 }
 
 /** One bar per step, in order: an attack that took money is tall and red, one the guard stopped tall and black. */
-export function StepStrip({ s, selected, onPick, moving }: { s: DrillState; selected: string | null; onPick: (id: string) => void; moving: boolean }) {
+/** Which steps the list below has on screen, as indexes into `s.steps` (oldest first). */
+export type View = { from: number; to: number } | null;
+
+export function StepStrip({ s, selected, onPick, moving, view }: { s: DrillState; selected: string | null; onPick: (id: string) => void; moving: boolean; view?: View }) {
+  // The frame around the bars of the steps the list shows, measured from the bars themselves.
+  const bars = useRef<HTMLDivElement>(null);
+  const [frame, setFrame] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = bars.current;
+    if (!el || !view) return setFrame(null);
+    const all = el.querySelectorAll<HTMLElement>("[data-bar]");
+    const a = all[view.from], b = all[view.to];
+    if (!a || !b) return setFrame(null);
+    setFrame({ left: a.offsetLeft - 4, width: b.offsetLeft + b.offsetWidth - a.offsetLeft + 8 });
+  }, [view?.from, view?.to, s.steps.length]);
   const blocks = blocksOf(s.steps);
   const first = blocks.length ? Math.min(...blocks) : null, last = blocks.length ? Math.max(...blocks) : null;
   const stopped = s.steps.filter((st) => toneOf(st) === "guard").length;
   const lost = s.steps.filter((st) => toneOf(st) === "loss").length;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
-      <div className="flex h-8 items-end gap-[3px]" aria-label="Steps">
-        {s.steps.map((st) => {
+      <div ref={bars} className="relative flex h-8 items-end gap-[3px]" aria-label="Steps">
+        {frame && (
+          <motion.span
+            aria-hidden className="pointer-events-none absolute -top-1 -bottom-1 rounded-[6px] bg-sunken"
+            initial={false} animate={{ left: frame.left, width: frame.width }} transition={{ type: "spring", stiffness: 520, damping: 44 }}
+          />
+        )}
+        {s.steps.map((st, i) => {
           const tone = toneOf(st);
+          // Outside the part of the timeline the list shows, the bars step back.
+          const out = !!view && (i < view.from || i > view.to);
           return (
             <motion.button
-              key={st.id} type="button" onClick={() => onPick(st.id)} title={`${st.id} ${st.title}`}
-              className={cx("w-[9px] shrink-0 rounded-[3px]", tone === "running" && "animate-breathe", selected === st.id && "outline-2 outline-offset-2 outline-ink")}
+              key={st.id} data-bar type="button" onClick={() => onPick(st.id)} title={`${st.id} ${st.title}`}
+              className={cx("relative w-[9px] shrink-0 rounded-[3px] transition-opacity duration-300", out && "opacity-30", tone === "running" && "animate-breathe", selected === st.id && "outline-2 outline-offset-2 outline-ink")}
               style={{ background: COLOR[tone] }}
               initial={{ height: 0 }} animate={{ height: HEIGHT[tone] }} transition={{ type: "spring", stiffness: 420, damping: 26 }}
             />
@@ -103,8 +125,45 @@ function Moment({ step, t0, last, on, onPick }: { step: StepView; t0: number | n
 }
 
 /** The steps newest first. While the drill moves, the list keeps the selected step in view. */
-function TimelineSpine({ s, selected, onPick, follow, className }: { s: DrillState; selected: string | null; onPick: (id: string) => void; follow: boolean; className?: string }) {
+function TimelineSpine({ s, selected, onPick, follow, onView, className }: { s: DrillState; selected: string | null; onPick: (id: string) => void; follow: boolean; onView?: (v: View) => void; className?: string }) {
   const box = useRef<HTMLOListElement>(null);
+
+  // Tell the strip which steps are on screen, as the list scrolls, resizes or grows.
+  const report = useRef(onView);
+  report.current = onView;
+  const remeasure = useRef<() => void>(() => {});
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const top = el.getBoundingClientRect().top, bottom = top + el.clientHeight;
+      const idx: number[] = [];
+      el.querySelectorAll<HTMLElement>("[data-step]").forEach((row) => {
+        const r = row.getBoundingClientRect();
+        if (r.bottom > top + 4 && r.top < bottom - 4) {
+          const i = s.steps.findIndex((st) => st.id === row.dataset.step);
+          if (i >= 0) idx.push(i);
+        }
+      });
+      report.current?.(idx.length ? { from: Math.min(...idx), to: Math.max(...idx) } : null);
+    };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    remeasure.current = schedule;
+    schedule();
+    el.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => { el.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); if (raf) cancelAnimationFrame(raf); };
+  }, [s.steps]);
+
+  // A pick from the strip scrolls the list programmatically: measure again once it has moved,
+  // and once more after a smooth scroll has settled.
+  useEffect(() => {
+    remeasure.current();
+    const t = setTimeout(() => remeasure.current(), 450);
+    return () => clearTimeout(t);
+  }, [selected]);
   useEffect(() => {
     const el = box.current, row = selected ? el?.querySelector<HTMLElement>(`[data-step="${selected}"]`) : null;
     if (!el || !row || el.scrollHeight <= el.clientHeight) return;
@@ -132,11 +191,11 @@ function TimelineSpine({ s, selected, onPick, follow, className }: { s: DrillSta
 }
 
 /** Same frame as the act view (`Story`), with the timeline on the left. */
-export function TimelineStory({ s, selected, onPick, follow, moving }: { s: DrillState; selected: StepView | null; onPick: (id: string) => void; follow: boolean; moving: boolean }) {
+export function TimelineStory({ s, selected, onPick, follow, moving, onView }: { s: DrillState; selected: StepView | null; onPick: (id: string) => void; follow: boolean; moving: boolean; onView?: (v: View) => void }) {
   return (
     <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(380px,460px)_minmax(0,1fr)] fit:min-h-0 fit:flex-1 fit:grid-rows-[minmax(0,1fr)]">
       <StepDetail s={s} step={selected} onPick={onPick} moving={moving} acts={false} className="xl:order-2" />
-      <TimelineSpine s={s} selected={selected?.id ?? null} onPick={onPick} follow={follow} className="xl:order-1" />
+      <TimelineSpine s={s} selected={selected?.id ?? null} onPick={onPick} follow={follow} onView={onView} className="xl:order-1" />
     </div>
   );
 }
