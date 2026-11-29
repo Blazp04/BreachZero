@@ -2,7 +2,7 @@
  * One drill: live while it runs, replayable afterwards from its recorded events. The header says
  * where the drill is and how it went; "Story" walks the steps, "Results" is the drill's own summary.
  */
-import { ArrowLeft, FastForward, LocateFixed, RotateCcw, Square } from "lucide-react";
+import { ArrowLeft, FastForward, LocateFixed, RotateCcw, ShieldCheck, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card, Empty, ErrorNote, Pill, Segmented, Skeleton, cx } from "../components/ui";
@@ -13,6 +13,8 @@ import { Finale } from "./Finale";
 import { doneSteps, failedSteps, type DrillState, type StepView } from "./model";
 import { TILE } from "./parts";
 import { ActTrack, Story } from "./Story";
+import { StepStrip, TimelineStory } from "./Timeline";
+import { useDemoMode } from "../lib/mode";
 import type { DrillSession as SessionRow } from "./types";
 import { useDrillFeed, type DrillFeed } from "./useDrillFeed";
 import { PROTECTION } from "../protection/paths";
@@ -28,7 +30,15 @@ function StatusPill({ s, playback, row }: { s: DrillState; playback: DrillFeed["
     const failed = s.result.stepsTotal - s.result.stepsPassed;
     if (failed > 0) return <Pill tone="bad">{plural(failed, "step")} not as expected</Pill>;
     if (s.result.stopped) return <Pill tone="warn">Stopped early</Pill>;
-    return <Pill tone="ok">All {s.result.stepsTotal} steps as expected</Pill>;
+    // Every step went as planned: lead with what that means, the attacks were stopped.
+    const tried = (s.result.summary?.exploits ?? []).filter((x) => x.guarded?.status);
+    const blocked = tried.filter((x) => x.blocked).length;
+    return (
+      <span className="inline-flex h-[22px] items-center gap-1.5 rounded-[6px] bg-brand px-2 text-[11.5px] font-semibold whitespace-nowrap text-on-brand">
+        <ShieldCheck size={12} strokeWidth={2.5} />
+        {tried.length ? (blocked === tried.length ? `All ${tried.length} attacks stopped` : `${blocked} of ${tried.length} attacks stopped`) : "Attacks stopped"}
+      </span>
+    );
   }
   if (row?.status === "failed") return <Pill tone="bad">Interrupted</Pill>;
   return <Pill>Ended</Pill>;
@@ -44,6 +54,8 @@ export function DrillSession({ id }: { id: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const moving = playback === "live" || playback === "replay";
+  // In Demo mode the drill is told as a timeline, like a monitoring session, without its acts.
+  const { demo: timeline } = useDemoMode();
   useTick(playback === "live", 500);
 
   const row = detail.data?.summary;
@@ -76,7 +88,7 @@ export function DrillSession({ id }: { id: string }) {
       if (e.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
       if (document.querySelector('[role="dialog"]')) return;
       const i = selected ? s.steps.findIndex((st) => st.id === selected.id) : -1;
-      const next = s.steps[Math.max(0, Math.min(s.steps.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+      const next = s.steps[Math.max(0, Math.min(s.steps.length - 1, i + (e.key === "ArrowDown" ? 1 : -1) * (timeline ? -1 : 1)))];
       if (!next) return;
       e.preventDefault();
       setPicked(next.id);
@@ -147,11 +159,13 @@ export function DrillSession({ id }: { id: string }) {
         <>
           <div ref={top} className={cx(TILE, "mb-3 flex shrink-0 scroll-mt-4 flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3")}>
             <div className="min-w-0 flex-1 basis-[420px]">
-              {s.acts.length ? <ActTrack s={s} moving={moving} selectedAct={selected?.act ?? null} onJump={(act) => { const first = s.steps.find((st) => st.act === act); if (first) pick(first.id); }} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>}
+              {timeline ? (s.steps.length ? <StepStrip s={s} moving={moving} selected={selected?.id ?? null} onPick={pick} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>) : s.acts.length ? <ActTrack s={s} moving={moving} selectedAct={selected?.act ?? null} onJump={(act) => { const first = s.steps.find((st) => st.act === act); if (first) pick(first.id); }} /> : <span className="text-[13px] text-muted">{s.setup ?? "Starting"}</span>}
             </div>
             <Progress s={s} done={done} total={total} moving={moving} />
           </div>
-          <Story s={s} selected={selected} onPick={pick} follow={following} moving={moving} />
+          {timeline
+            ? <TimelineStory s={s} selected={selected} onPick={pick} follow={following} moving={moving} />
+            : <Story s={s} selected={selected} onPick={pick} follow={following} moving={moving} />}
         </>
       )}
     </div>
@@ -163,11 +177,6 @@ function Progress({ s, done, total, moving }: { s: DrillState; done: number; tot
   const failed = failedSteps(s).length;
   return (
     <div className="flex shrink-0 items-center gap-3 text-[12.5px]">
-      {moving && (
-        <span className="flex h-4 items-end gap-[3px] text-ink" aria-hidden>
-          {[0, 1, 2].map((i) => <span key={i} className="h-full w-[3px] origin-bottom animate-bars rounded-full bg-current" style={{ animationDelay: `${i * 0.13}s` }} />)}
-        </span>
-      )}
       <span className="font-mono tabular-nums">
         <span className="font-semibold text-ink">{done}</span>
         <span className="text-muted">{total ? ` of ${total} steps` : done === 1 ? " step" : " steps"}</span>

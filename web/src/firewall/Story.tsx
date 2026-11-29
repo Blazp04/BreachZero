@@ -169,7 +169,7 @@ export function Spine({ s, selected, onPick, follow, moving, className }: { s: D
 
 /* ------------------------------------------------------------------ the step */
 /** The selected step, drawn like an alert in a monitoring session (`detail/StepSheet.tsx`). */
-export function StepDetail({ s, step, moving, className }: { s: DrillState; step: StepView | null; onPick: (id: string) => void; moving: boolean; className?: string }) {
+export function StepDetail({ s, step, moving, className, acts = true }: { s: DrillState; step: StepView | null; onPick: (id: string) => void; moving: boolean; className?: string; acts?: boolean }) {
   if (!step)
     return (
       <section className={cx(TILE, "flex flex-col items-center justify-center px-6 py-16 text-center", className)}>
@@ -189,7 +189,7 @@ export function StepDetail({ s, step, moving, className }: { s: DrillState; step
             </div>
           </div>
         )}
-        <StepSheet m={modelOf(s, step)} moving={moving} />
+        <StepSheet m={modelOf(s, step)} moving={moving} acts={acts} />
       </motion.div>
     </section>
   );

@@ -9,7 +9,7 @@ import { DISPLAY, ErrorChip, Expectation } from "../parts";
 import type { DrillTx } from "../types";
 import { TxResult, serviceLine, verdictOf, zip, type SideView, type StepModel } from "./shared";
 
-export function StepSheet({ m, moving }: { m: StepModel; moving: boolean }) {
+export function StepSheet({ m, moving, acts = true }: { m: StepModel; moving: boolean; acts?: boolean }) {
   const { step, twins, single } = m;
   // The services come first when the step began with one (a hold seen before the verdict's transactions).
   const servicesFirst = step.items[0] !== undefined && step.items[0].kind !== "tx";
@@ -39,7 +39,7 @@ export function StepSheet({ m, moving }: { m: StepModel; moving: boolean }) {
     <div className="max-w-[920px] px-8 py-7">
       <div className="flex flex-wrap items-center gap-3">
         <Expectation ok={step.ok} moving={moving} />
-        <span className="text-[12px] text-muted">Act {step.act}{m.layer ? ` · layer ${m.layer.layer}, ${m.layer.name}` : ""}</span>
+        <span className="text-[12px] text-muted">{acts ? `Act ${step.act}${m.layer ? ` · layer ${m.layer.layer}, ${m.layer.name}` : ""}` : m.layer ? `Layer ${m.layer.layer}, ${m.layer.name}` : ""}</span>
         <span className="truncate font-mono text-[11.5px] text-faint">step {step.id} · {step.actor}</span>
       </div>
       <h2 className={cx(DISPLAY, "mt-2 text-[28px] leading-[1.12] wrap-break-word")}>{step.title}</h2>
