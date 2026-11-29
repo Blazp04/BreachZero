@@ -1,4 +1,3 @@
-import { Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button, Card, Empty, ErrorNote, PageHeader, Skeleton } from "../components/ui";
 import { useApi } from "../lib/api";
@@ -15,13 +14,6 @@ export default function Fund() {
         eyebrow="Marketplace"
         title="Fund"
         sub="Audits paid for by the community, held in an escrow until the report is out."
-        actions={
-          market.chain && (
-            <Link to="/fund/new">
-              <Button variant="primary" icon={<Plus size={15} strokeWidth={2.5} />}>New request</Button>
-            </Link>
-          )
-        }
       />
       <ChainGate>
         <RequestList fallbackNow={market.chain?.block_time ?? null} />
@@ -43,8 +35,8 @@ function RequestList({ fallbackNow }: { fallbackNow: number | null }) {
   if (list.data.length === 0) {
     return (
       <Card>
-        <Empty title="No funding requests yet" action={<Link to="/fund/new"><Button variant="primary">Open the first request</Button></Link>}>
-          A request names a contract, a funding goal and what each finding earns, and is opened on the escrow.
+        <Empty title="No funding requests yet" action={<Link to="/launch"><Button variant="primary">Request an audit</Button></Link>}>
+          Requests are opened through Request an audit, where a project picks community funding.
         </Empty>
       </Card>
     );

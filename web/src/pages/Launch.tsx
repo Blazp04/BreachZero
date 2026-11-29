@@ -17,11 +17,13 @@ import { Link } from "react-router-dom";
 import { Cells } from "../components/Charts";
 import { FileDrop, type Upload } from "../components/form";
 import { cx } from "../components/ui";
+import { PageBackdrop } from "../launch/backdrop";
 import { PageChrome } from "../launch/chrome";
 import { HeroScreen, type HeroCtx } from "../launch/hero";
 import { DEFAULT_GOAL_USD, FOCUS_AREAS, campaignUrl, createCampaign, sourceLabel, type Campaign, type Funding, type Source } from "../lib/campaigns";
 import { parseRepo, useRepoCheck } from "../lib/github";
-import { connect, disconnect, hasBrowserWallet, shortAddress, useWallet } from "../lib/publicWallet";
+import { hasBrowserWallet, shortAddress } from "../lib/publicWallet";
+import { openCampaign, requestToCampaign, useFlowWallet } from "../launch/onchain";
 
 const DISPLAY = "font-display font-bold tracking-[-0.04em]";
 
@@ -34,7 +36,7 @@ const CHAINS = ["Ethereum", "Arbitrum", "Optimism", "Base", "Polygon"];
 const isAddress = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s.trim());
 
 export default function Launch() {
-  const wallet = useWallet();
+  const wallet = useFlowWallet();
   const [screen, setScreen] = useState<Screen>("start");
   const [dir, setDir] = useState(1);
 
@@ -51,6 +53,9 @@ export default function Launch() {
   const [goal, setGoal] = useState(DEFAULT_GOAL_USD);
   const [contact, setContact] = useState("");
   const [created, setCreated] = useState<Campaign | null>(null);
+  /** While a campaign is being opened on the escrow: the step it is on. */
+  const [opening, setOpening] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
 
   const check = useRepoCheck(kind === "github" ? repo : "", branch);
   const repoName = parseRepo(repo);
@@ -63,7 +68,7 @@ export default function Launch() {
     : isAddress(address) && name.trim().length > 1;
   const fundingOk = funding === "self" || (funding === "community" && goal >= 50);
 
-  const canGo: Record<Screen, boolean> = { start: true, wallet: !!wallet.address, repo: codeOk, brief: true, funding: fundingOk, done: false };
+  const canGo: Record<Screen, boolean> = { start: true, wallet: !!wallet.address && wallet.signedIn, repo: codeOk, brief: true, funding: fundingOk, done: false };
 
   function go(to: Screen) {
     setDir(ORDER.indexOf(to) >= ORDER.indexOf(screen) ? 1 : -1);
@@ -79,29 +84,50 @@ export default function Launch() {
     if (i > 0 && screen !== "done") go(ORDER[i - 1]);
   }
 
-  function submit() {
-    if (!wallet.address || !funding) return;
+  async function submit() {
+    if (!wallet.address || !funding || opening) return;
     const source: Source =
       kind === "github"
         ? { kind, repo: `https://github.com/${check.state === "found" ? check.fullName : repoName}`, branch: check.state === "found" ? check.branch : branch }
         : kind === "files"
           ? { kind, files: files.map((f) => ({ name: f.name, lines: f.content.split("\n").length })) }
           : { kind, chain, address: address.trim() };
+    // On the chain, a community campaign is a real request on the escrow: its page and /fund read it from there.
+    if (wallet.onchain && wallet.chain && funding === "community") {
+      setOpenError(null);
+      try {
+        const detail = await openCampaign(wallet.api, wallet.chain, {
+          title: (projectName.length >= 3 ? projectName : `${projectName || "Project"} audit`).slice(0, 120),
+          description: [brief.trim(), focus.length ? `Worried about: ${focus.join(", ")}.` : "", contact.trim() ? `Contact: ${contact.trim()}` : ""].filter(Boolean).join("\n\n").slice(0, 2000),
+          repo: source.kind === "github" ? source.repo : source.kind === "address" ? `${source.chain}:${source.address}` : `upload:${projectName || "contracts"}`,
+          commit: source.kind === "github" ? source.branch : "",
+          target: source.kind === "address" ? source.address : "0x0000000000000000000000000000000000000000",
+          goal, minDonation: 1, fundingDays: 30,
+        }, setOpening);
+        setCreated(requestToCampaign(detail));
+        go("done");
+      } catch (e) {
+        setOpenError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setOpening(null);
+      }
+      return;
+    }
     setCreated(createCampaign({ owner: wallet.address, projectName, source, brief: brief.trim(), focus, funding, contact: contact.trim(), goalUsd: funding === "community" ? goal : 0, endsAt: null }));
     go("done");
   }
 
   // The wallet step has nothing else to do once connected: move on, after the check has shown.
-  const wasConnected = useRef(!!wallet.address);
+  const wasConnected = useRef(!!wallet.address && wallet.signedIn);
   useEffect(() => {
-    if (screen === "wallet" && wallet.address && !wasConnected.current) {
+    if (screen === "wallet" && canGo.wallet && !wasConnected.current) {
       const t = setTimeout(() => go("repo"), 650);
       wasConnected.current = true;
       return () => clearTimeout(t);
     }
-    wasConnected.current = !!wallet.address;
+    wasConnected.current = canGo.wallet;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wallet.address]);
+  }, [canGo.wallet]);
 
   // ↵ continues, esc goes back. Not from inside a textarea or a focused button.
   useEffect(() => {
@@ -118,7 +144,7 @@ export default function Launch() {
   const codeLabel = kind === "github" ? (check.state === "found" ? check.fullName : repoName ?? "") : kind === "files" ? `${files.length} .sol file${files.length === 1 ? "" : "s"}` : shortAddress(address.trim());
   const heroCtx: HeroCtx = {
     repo, setRepo: (v) => { setRepo(v); setBranch(""); }, check, funding, setFunding, goal, setGoal, contact, setContact,
-    projectName, next, back, fundingOk,
+    projectName, next, back, fundingOk, opening, openError,
   };
   const answers: { at: Screen; label: ReactNode }[] = [];
   if (wallet.address && ORDER.indexOf(screen) > 1) answers.push({ at: "wallet", label: <span className="font-mono">{shortAddress(wallet.address)}</span> });
@@ -126,27 +152,9 @@ export default function Launch() {
   if (ORDER.indexOf(screen) > 3) answers.push({ at: "brief", label: brief.trim() ? "Brief" + (focus.length ? ` · ${focus.length} ${focus.length === 1 ? "worry" : "worries"}` : "") : "No brief: check everything" });
 
   const hero = screen === "start" || screen === "funding";
-  const rootRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div
-      ref={rootRef}
-      className="relative flex min-h-screen flex-col bg-paper"
-      onPointerMove={(e) => {
-        const el = rootRef.current;
-        if (!el || e.pointerType !== "mouse") return;
-        const b = el.getBoundingClientRect();
-        el.style.setProperty("--mx", `${e.clientX - b.left}px`);
-        el.style.setProperty("--my", `${e.clientY - b.top}px`);
-        el.style.setProperty("--glow", "1");
-      }}
-      onPointerLeave={() => rootRef.current?.style.setProperty("--glow", "0")}
-    >
-      {/* the app's dot grid, fading out: gives the glass bar something to blur */}
-      <div className="dot-grid pointer-events-none absolute inset-x-0 top-0 h-[720px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
-      {/* the same dots in lime, shown only around the pointer */}
-      <div className="glow-dots pointer-events-none absolute inset-x-0 top-0 h-[720px] transition-opacity duration-500" aria-hidden />
-
+    <PageBackdrop className="flex flex-col">
       <PageChrome step={screen === "start" ? 0 : screen === "done" ? 4 : STEP_OF[screen] ?? 0} onHome={() => go("start")} />
 
       <main
@@ -193,22 +201,34 @@ export default function Launch() {
                     <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink text-on-ink"><Check size={16} strokeWidth={3} /></motion.span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-mono text-[14px]">{wallet.address}</span>
-                      <span className="block text-[12.5px] text-muted">{wallet.kind === "demo" ? "Demo wallet: a random address, not a real account" : "Browser wallet connected"}</span>
+                      <span className="block text-[12.5px] text-muted">
+                        {wallet.kind === "demo" ? "Demo wallet: a random address, not a real account" : wallet.signedIn ? "Connected and signed in" : "Connected. Sign a message to prove it's yours (no transaction)."}
+                      </span>
                     </span>
-                    <button onClick={disconnect} className="text-[12.5px] font-medium text-muted hover:text-ink">Disconnect</button>
+                    {wallet.disconnect ? (
+                      <button onClick={wallet.disconnect} className="text-[12.5px] font-medium text-muted hover:text-ink">Disconnect</button>
+                    ) : !wallet.signedIn ? (
+                      <button onClick={() => wallet.connect()} className="h-9 rounded-full bg-ink px-4 text-[13px] font-semibold text-on-ink">Sign in</button>
+                    ) : null}
                   </div>
+                ) : wallet.onchain ? (
+                  <WalletRow
+                    icon={<Wallet size={18} />} title={wallet.connecting ? "Loading the wallet…" : "Connect a wallet"}
+                    sub="A browser wallet, or one of the local test accounts. You sign in once; nothing is sent."
+                    disabled={wallet.connecting} busy={wallet.connecting} onClick={() => wallet.connect()}
+                  />
                 ) : (
                   <div className="flex flex-col gap-2.5">
                     <WalletRow
                       icon={<Wallet size={18} />} title={wallet.connecting ? "Waiting for your wallet…" : "Browser wallet"}
                       sub={hasBrowserWallet() ? "MetaMask, Rabby, Coinbase Wallet. Only your address is shared." : "No wallet extension found in this browser."}
-                      disabled={!hasBrowserWallet() || wallet.connecting} busy={wallet.connecting} onClick={() => connect("injected")}
+                      disabled={!hasBrowserWallet() || wallet.connecting} busy={wallet.connecting} onClick={() => wallet.connect("injected")}
                     />
-                    <WalletRow icon={<Zap size={18} />} title="Demo wallet" sub="A random address, for trying this page." onClick={() => connect("demo")} />
+                    <WalletRow icon={<Zap size={18} />} title="Demo wallet" sub="A random address, for trying this page." onClick={() => wallet.connect("demo")} />
                   </div>
                 )}
                 {wallet.error && <p className="mt-3 text-[13px] text-bad">{wallet.error}</p>}
-                <Footer onBack={back} onNext={next} disabled={!wallet.address} />
+                <Footer onBack={back} onNext={next} disabled={!canGo.wallet} />
               </Question>
             )}
 
@@ -303,18 +323,18 @@ export default function Launch() {
 
             {screen === "funding" && <HeroScreen screen="fund" ctx={heroCtx} />}
 
-            {screen === "done" && created && <Done c={created} />}
+            {screen === "done" && created && <Done c={created} onchain={wallet.onchain && created.funding === "community"} />}
           </motion.div>
         </AnimatePresence>
       </main>
 
-    </div>
+    </PageBackdrop>
   );
 }
 
 /* ------------------------------------------------------------------ the end: dashboard tiles */
 
-function Done({ c }: { c: Campaign }) {
+function Done({ c, onchain }: { c: Campaign; onchain: boolean }) {
   const [copied, setCopied] = useState(false);
   const url = campaignUrl(c.id);
   const community = c.funding === "community";
@@ -377,7 +397,9 @@ function Done({ c }: { c: Campaign }) {
       </div>
 
       <p className="mt-5 text-[12.5px] text-muted">
-        Preview build: requests are kept in this browser only, so {community ? "the link doesn't open on other devices" : "nobody receives this request"} yet.
+        {onchain
+          ? <>Opened on the escrow: donations are held there, not by BreachZero. It's also listed under <Link to="/fund" className="underline underline-offset-2 hover:text-ink">Fund</Link>.</>
+          : <>Preview build: requests are kept in this browser only, so {community ? "the link doesn't open on other devices" : "nobody receives this request"} yet.</>}
       </p>
     </>
   );

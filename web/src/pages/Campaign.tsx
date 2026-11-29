@@ -16,16 +16,20 @@ import { cx } from "../components/ui";
 import { PageBackdrop } from "../launch/backdrop";
 import { ChainStage } from "../launch/stage";
 import { FundPool } from "../launch/fundVisuals";
-import { donate, raised, sourceLabel, useCampaign, type Campaign as CampaignT } from "../lib/campaigns";
-import { connect, disconnect, hasBrowserWallet, shortAddress, useWallet } from "../lib/publicWallet";
+import { DEMO_ID, donate, raised, sourceLabel, useCampaign, type Campaign as CampaignT } from "../lib/campaigns";
+import { donateOnchain, requestToCampaign, useFlowWallet, useRequest, type FlowWallet } from "../launch/onchain";
+import { hasBrowserWallet, shortAddress } from "../lib/publicWallet";
 
 const DISPLAY = "font-display font-bold tracking-[-0.04em]";
 const AMOUNTS = [5, 25, 100];
 
 export default function Campaign() {
   const { id } = useParams();
-  const c = useCampaign(id);
-  const wallet = useWallet();
+  const wallet = useFlowWallet();
+  // A campaign opened on the escrow is read from it (and kept fresh); the demo and offline campaigns stay local.
+  const remote = useRequest(id, wallet.onchain && id !== DEMO_ID);
+  const local = useCampaign(id);
+  const c = remote.detail ? requestToCampaign(remote.detail) : local;
   const compact = useNarrow();
 
   const [amount, setAmount] = useState(5);
@@ -44,7 +48,12 @@ export default function Campaign() {
     setSending(true);
     setError(null);
     try {
-      await donate(c.id, wallet.address, v);
+      if (remote.detail && wallet.chain) {
+        await donateOnchain(wallet.api, wallet.chain, remote.detail, v);
+        await remote.reload();
+      } else {
+        await donate(c.id, wallet.address, v);
+      }
       setSplash((s) => s + 1);
       setThanks(v);
     } catch (e) {
@@ -57,7 +66,8 @@ export default function Campaign() {
   function onDonate() {
     if (!wallet.address) {
       setPending(value);
-      setConnectOpen(true);
+      if (wallet.onchain) wallet.connect();
+      else setConnectOpen(true);
       return;
     }
     send(value);
@@ -81,6 +91,7 @@ export default function Campaign() {
     return () => clearTimeout(t);
   }, [thanks]);
 
+  if (!c && remote.loading) return <PageBackdrop className="min-h-dvh">{null}</PageBackdrop>;
   if (!c) {
     return (
       <PageBackdrop className="flex flex-col items-center justify-center px-6 text-center">
@@ -101,7 +112,7 @@ export default function Campaign() {
   return (
     <PageBackdrop>
       <CornerLogo />
-      <div className="fixed top-4 right-5 z-30"><WalletChip onConnect={() => setConnectOpen(true)} /></div>
+      <div className="fixed top-4 right-5 z-30"><WalletChip w={wallet} onConnect={() => (wallet.onchain ? wallet.connect() : setConnectOpen(true))} /></div>
 
       {/* the first screen: laid out like /launch, the chain on the same stage */}
       <div className="relative mx-auto flex h-dvh max-w-[1200px] flex-col px-5 pt-[60px] pb-3 lg:px-8">
@@ -207,7 +218,7 @@ export default function Campaign() {
         </section>
       </main>
 
-      <ConnectDialog open={connectOpen} onClose={() => { setConnectOpen(false); if (!wallet.address) setPending(null); }} />
+      <ConnectDialog w={wallet} open={connectOpen} onClose={() => { setConnectOpen(false); if (!wallet.address) setPending(null); }} />
     </PageBackdrop>
   );
 }
@@ -308,8 +319,7 @@ function CornerLogo() {
   );
 }
 
-function WalletChip({ onConnect }: { onConnect: () => void }) {
-  const w = useWallet();
+function WalletChip({ w, onConnect }: { w: FlowWallet; onConnect: () => void }) {
   if (!w.address)
     return (
       <button onClick={onConnect} className="inline-flex h-10 items-center gap-2 rounded-full border border-line-strong bg-surface/80 px-4 text-[13px] font-semibold backdrop-blur transition-colors hover:border-ink">
@@ -317,17 +327,16 @@ function WalletChip({ onConnect }: { onConnect: () => void }) {
       </button>
     );
   return (
-    <button onClick={disconnect} title="Disconnect" className="group inline-flex h-10 items-center gap-2 rounded-full border border-line-strong bg-surface/80 pr-3.5 pl-1.5 font-mono text-[12.5px] backdrop-blur transition-colors hover:border-ink">
+    <button onClick={w.disconnect ?? onConnect} title={w.disconnect ? "Disconnect" : "Wallet"} className="group inline-flex h-10 items-center gap-2 rounded-full border border-line-strong bg-surface/80 pr-3.5 pl-1.5 font-mono text-[12.5px] backdrop-blur transition-colors hover:border-ink">
       <AddressDot address={w.address} size={26} />
       {shortAddress(w.address)}
       {w.kind === "demo" && <span className="rounded bg-brand px-1 font-sans text-[9.5px] font-bold text-on-brand">DEMO</span>}
-      <X size={13} className="text-faint group-hover:text-ink" />
+      {w.disconnect && <X size={13} className="text-faint group-hover:text-ink" />}
     </button>
   );
 }
 
-function ConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const w = useWallet();
+function ConnectDialog({ w, open, onClose }: { w: FlowWallet; open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -348,8 +357,8 @@ function ConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }
             <h2 className={cx(DISPLAY, "text-[24px] leading-tight")}>Connect to donate.</h2>
             <p className="mt-1 mb-5 text-[13px] text-muted">Your donation is sent from this wallet and listed publicly on the page.</p>
             <div className="flex flex-col gap-2.5">
-              <Row icon={<Wallet size={18} />} title={w.connecting ? "Waiting for your wallet…" : "Browser wallet"} sub={hasBrowserWallet() ? "MetaMask, Rabby, Coinbase Wallet." : "No wallet extension found in this browser."} disabled={!hasBrowserWallet() || w.connecting} onClick={() => connect("injected")} />
-              <Row icon={<Zap size={18} />} title="Demo wallet" sub="A random address, for trying the page." onClick={() => connect("demo")} />
+              <Row icon={<Wallet size={18} />} title={w.connecting ? "Waiting for your wallet…" : "Browser wallet"} sub={hasBrowserWallet() ? "MetaMask, Rabby, Coinbase Wallet." : "No wallet extension found in this browser."} disabled={!hasBrowserWallet() || w.connecting} onClick={() => w.connect("injected")} />
+              <Row icon={<Zap size={18} />} title="Demo wallet" sub="A random address, for trying the page." onClick={() => w.connect("demo")} />
             </div>
             {w.error && <p className="mt-3 text-[13px] text-bad">{w.error}</p>}
           </motion.div>

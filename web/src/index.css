@@ -340,18 +340,6 @@
   86%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 6px rgba(196, 248, 41, 0.28)); }
 }
 
-/* Request page: the dot grid turns lime around the pointer (the root sets --mx, --my, --glow) */
-.glow-dots {
-  opacity: var(--glow, 0);
-  background-image: radial-gradient(#7fbf00 1.7px, transparent 1.7px);
-  background-size: 22px 22px;
-  mask-image:
-    radial-gradient(circle 190px at var(--mx, -999px) var(--my, -999px), #000 0%, rgb(0 0 0 / 0.55) 50%, transparent 100%),
-    linear-gradient(to bottom, #000, transparent);
-  mask-composite: intersect;
-  -webkit-mask-composite: source-in;
-}
-
 /*
   Page-to-page transitions (/launch <-> /c/:id). Elements with the same view-transition name on
   both pages (logo, headline, line, bar, the chain stage) blend in place; the rest cross-fades.

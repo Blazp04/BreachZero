@@ -19,6 +19,8 @@ export type HeroCtx = {
   funding: Funding; setFunding: (f: "self" | "community") => void;
   goal: number; setGoal: (n: number) => void; contact: string; setContact: (s: string) => void;
   projectName: string; next: () => void; back: () => void; fundingOk: boolean;
+  /** Opening the campaign on the escrow: the step it is on, and why it failed. */
+  opening?: string | null; openError?: string | null;
 };
 
 const DISPLAY = "font-display font-bold tracking-[-0.04em]";
@@ -99,11 +101,15 @@ function FundBar({ ctx }: { ctx: HeroCtx }) {
           value={ctx.contact} onChange={(e) => ctx.setContact(e.target.value)} placeholder="Quote to: email or Telegram (optional)"
           className="h-12 min-w-0 flex-1 bg-transparent px-4 text-[14px] outline-none placeholder:text-faint"
         />
-        <button onClick={ctx.next} disabled={!ctx.fundingOk} className={GO}>{community ? "Create page" : "Send"} <ArrowRight size={16} /></button>
+        <button onClick={ctx.next} disabled={!ctx.fundingOk || !!ctx.opening} className={GO}>
+          {ctx.opening ? <><LoaderCircle size={16} className="animate-spin" /> Opening…</> : <>{community ? "Create page" : "Send"} <ArrowRight size={16} /></>}
+        </button>
       </div>
       <div className="flex items-center gap-4 text-[13px] text-muted">
         <button onClick={ctx.back} className="inline-flex items-center gap-1.5 hover:text-ink"><ArrowLeft size={13} /> Back</button>
-        {community && <span>The target is a placeholder until pricing is set.</span>}
+        {ctx.openError ? <span className="max-w-[560px] truncate text-bad" title={ctx.openError}>{ctx.openError}</span>
+          : ctx.opening ? <span className="text-ink">{ctx.opening}</span>
+          : community && <span>The target is a placeholder until pricing is set.</span>}
       </div>
     </div>
   );

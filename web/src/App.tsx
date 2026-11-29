@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell";
 import { Splash } from "./components/Splash";
 import { WalletRoot } from "./lib/wallet";
@@ -8,7 +8,6 @@ import Campaign from "./pages/Campaign";
 import Controller from "./pages/Controller";
 import Firewall from "./pages/Firewall";
 import Fund from "./pages/Fund";
-import FundNew from "./pages/FundNew";
 import FundRequest from "./pages/FundRequest";
 import Launch from "./pages/Launch";
 import Monitor from "./pages/Monitor";
@@ -53,7 +52,8 @@ export default function App() {
                   <Route path="/firewall" element={<Firewall />} />
                   <Route path="/firewall/:id" element={<Firewall />} />
                   <Route path="/fund" element={<Fund />} />
-                  <Route path="/fund/new" element={<FundNew />} />
+                  {/* requests are opened through /launch */}
+                  <Route path="/fund/new" element={<Navigate to="/launch" replace />} />
                   <Route path="/fund/:id" element={<FundRequest />} />
                   <Route path="/fund/:id/controller" element={<Controller />} />
                   <Route path="/registry/:target" element={<Registry />} />
