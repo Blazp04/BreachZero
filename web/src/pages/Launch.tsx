@@ -11,17 +11,17 @@
  * Data is a front-end mock for now (lib/campaigns). The repo is checked against GitHub for real.
  */
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, LoaderCircle, Wallet, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Copy, LoaderCircle, NotebookPen, Wallet, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Cells } from "../components/Charts";
-import { FileDrop, type Upload } from "../components/form";
 import { cx } from "../components/ui";
 import { PageBackdrop } from "../launch/backdrop";
 import { PageChrome } from "../launch/chrome";
 import { HeroScreen, type HeroCtx } from "../launch/hero";
-import { DEFAULT_GOAL_USD, FOCUS_AREAS, campaignUrl, createCampaign, sourceLabel, type Campaign, type Funding, type Source } from "../lib/campaigns";
-import { parseRepo, useRepoCheck } from "../lib/github";
+import { DEFAULT_GOAL_USD, campaignUrl, createCampaign, sourceLabel, type Campaign, type Funding, type Source } from "../lib/campaigns";
+import { parseRepo, useRepoBranches, useRepoCheck } from "../lib/github";
+import { BranchPicker, FolderPicker, PinnedCommit, RepoCard } from "../launch/repoStep";
 import { hasBrowserWallet, shortAddress } from "../lib/publicWallet";
 import { openCampaign, requestToCampaign, useFlowWallet } from "../launch/onchain";
 
@@ -31,24 +31,18 @@ type Screen = "start" | "wallet" | "repo" | "brief" | "funding" | "done";
 const ORDER: Screen[] = ["start", "wallet", "repo", "brief", "funding", "done"];
 const STEP_OF: Partial<Record<Screen, number>> = { wallet: 1, repo: 2, brief: 2, funding: 3 };
 
-type Kind = Source["kind"];
-const CHAINS = ["Ethereum", "Arbitrum", "Optimism", "Base", "Polygon"];
-const isAddress = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s.trim());
 
 export default function Launch() {
   const wallet = useFlowWallet();
   const [screen, setScreen] = useState<Screen>("start");
   const [dir, setDir] = useState(1);
 
-  const [kind, setKind] = useState<Kind>("github");
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
-  const [files, setFiles] = useState<Upload[]>([]);
-  const [chain, setChain] = useState(CHAINS[0]);
-  const [address, setAddress] = useState("");
-  const [name, setName] = useState("");
+  /** The folder the contracts are in, "" for the whole repo. */
+  const [folder, setFolder] = useState("");
   const [brief, setBrief] = useState("");
-  const [focus, setFocus] = useState<string[]>([]);
+  const focus: string[] = [];
   const [funding, setFunding] = useState<Funding | null>(null);
   const [goal, setGoal] = useState(DEFAULT_GOAL_USD);
   const [contact, setContact] = useState("");
@@ -57,15 +51,23 @@ export default function Launch() {
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
-  const check = useRepoCheck(kind === "github" ? repo : "", branch);
+  const check = useRepoCheck(repo, branch);
+  // While another branch is looked up, the repo stays on screen as it was found.
+  const lastFound = useRef<Extract<typeof check, { state: "found" }> | null>(null);
+  if (check.state === "found") lastFound.current = check;
+  else if (!(check.state === "checking" && lastFound.current && parseRepo(repo)?.toLowerCase() === lastFound.current.fullName.toLowerCase())) lastFound.current = null;
+  const found = lastFound.current;
+  // A folder that is not on the branch now on screen falls back to the whole repo.
+  const dirs = check.state === "found" ? check.solDirs : found?.solDirs ?? [];
+  const folderOk = !folder || dirs.some((d) => d.path === folder);
+  const folderCount = !folder ? (check.state === "found" ? check.solFiles : null) : check.state === "found" ? (dirs.find((d) => d.path === folder)?.count ?? 0) : null;
+  const gh = useRepoBranches(found?.fullName ?? null, found ? branch || found.defaultBranch : null);
   const repoName = parseRepo(repo);
   const projectName =
-    name.trim() || (kind === "github" ? (check.state === "found" ? check.fullName : repoName ?? "").split("/")[1] ?? "" : kind === "files" ? (files[0]?.name.replace(/\.sol$/, "") ?? "") : "");
+    (check.state === "found" ? check.fullName : repoName ?? "").split("/")[1] ?? "";
 
   const codeOk =
-    kind === "github" ? !!repoName && check.state !== "missing" && check.state !== "checking" && !(check.state === "found" && check.solFiles === -1)
-    : kind === "files" ? files.length > 0
-    : isAddress(address) && name.trim().length > 1;
+    !!repoName && check.state !== "missing" && check.state !== "checking" && !(check.state === "found" && check.solFiles === -1);
   const fundingOk = funding === "self" || (funding === "community" && goal >= 50);
 
   const canGo: Record<Screen, boolean> = { start: true, wallet: !!wallet.address && wallet.signedIn, repo: codeOk, brief: true, funding: fundingOk, done: false };
@@ -87,21 +89,17 @@ export default function Launch() {
   async function submit() {
     if (!wallet.address || !funding || opening) return;
     const source: Source =
-      kind === "github"
-        ? { kind, repo: `https://github.com/${check.state === "found" ? check.fullName : repoName}`, branch: check.state === "found" ? check.branch : branch }
-        : kind === "files"
-          ? { kind, files: files.map((f) => ({ name: f.name, lines: f.content.split("\n").length })) }
-          : { kind, chain, address: address.trim() };
+      { kind: "github", repo: `https://github.com/${check.state === "found" ? check.fullName : repoName}`, branch: check.state === "found" ? check.branch : branch };
     // On the chain, a community campaign is a real request on the escrow: its page and /fund read it from there.
     if (wallet.onchain && wallet.chain && funding === "community") {
       setOpenError(null);
       try {
         const detail = await openCampaign(wallet.api, wallet.chain, {
           title: (projectName.length >= 3 ? projectName : `${projectName || "Project"} audit`).slice(0, 120),
-          description: [brief.trim(), focus.length ? `Worried about: ${focus.join(", ")}.` : "", contact.trim() ? `Contact: ${contact.trim()}` : ""].filter(Boolean).join("\n\n").slice(0, 2000),
-          repo: source.kind === "github" ? source.repo : source.kind === "address" ? `${source.chain}:${source.address}` : `upload:${projectName || "contracts"}`,
-          commit: source.kind === "github" ? source.branch : "",
-          target: source.kind === "address" ? source.address : "0x0000000000000000000000000000000000000000",
+          description: [folder && folderOk ? `Contracts: ${folder}/` : "", brief.trim(), focus.length ? `Worried about: ${focus.join(", ")}.` : "", contact.trim() ? `Contact: ${contact.trim()}` : ""].filter(Boolean).join("\n\n").slice(0, 2000),
+          repo: source.repo,
+          commit: gh.commit?.sha ?? source.branch,
+          target: "0x0000000000000000000000000000000000000000",
           goal, minDonation: 1, fundingDays: 30,
         }, setOpening);
         setCreated(requestToCampaign(detail));
@@ -133,17 +131,21 @@ export default function Launch() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
+      // Escape goes back from anywhere on the step, a focused choice included; an open dialog keeps it.
+      if (e.key === "Escape") {
+        if (!e.defaultPrevented && !document.querySelector('[role="dialog"]')) back();
+        return;
+      }
       if (el.closest("textarea, button, select, a")) return;
       if (e.key === "Enter") next();
-      if (e.key === "Escape") back();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const codeLabel = kind === "github" ? (check.state === "found" ? check.fullName : repoName ?? "") : kind === "files" ? `${files.length} .sol file${files.length === 1 ? "" : "s"}` : shortAddress(address.trim());
+  const codeLabel = (check.state === "found" ? `${check.fullName} @ ${check.branch}${folder && folderOk ? ` · ${folder}/` : ""}` : repoName ?? "");
   const heroCtx: HeroCtx = {
-    repo, setRepo: (v) => { setRepo(v); setBranch(""); }, check, funding, setFunding, goal, setGoal, contact, setContact,
+    repo, setRepo: (v) => { setRepo(v); setBranch(""); setFolder(""); }, check, funding, setFunding, goal, setGoal, contact, setContact,
     projectName, next, back, fundingOk, opening, openError,
   };
   const answers: { at: Screen; label: ReactNode }[] = [];
@@ -234,10 +236,19 @@ export default function Launch() {
 
             {screen === "repo" && (
               <Question
-                title={kind === "github" ? "Which repo should we attack?" : kind === "files" ? "Upload the contracts." : "Which contract is deployed?"}
-                sub={kind === "github" ? "A public GitHub repository. We look it up as you type." : kind === "files" ? "One or more Solidity files." : "We fetch its verified source from the block explorer before anything starts."}
+                title={found ? "Pick the branch." : "Which repo should we attack?"}
+                sub={found ? "We attack one exact commit, the newest on the branch you pick. Point us at the contracts folder so tests and scripts are left out." : "A public GitHub repository. We look it up as you type."}
               >
-                {kind === "github" && (
+                {found ? (
+                  <>
+                    <RepoCard c={found} onChange={() => go("start")} />
+                    <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                      <BranchPicker branches={gh.branches} value={branch || found.branch} defaultBranch={found.defaultBranch} onChange={setBranch} />
+                      <FolderPicker dirs={dirs} total={check.state === "found" ? check.solFiles : null} value={folderOk ? folder : ""} onChange={setFolder} />
+                    </div>
+                    <PinnedCommit commit={gh.commit} loading={gh.commitLoading || check.state === "checking"} solFiles={folderOk ? folderCount : check.state === "found" ? check.solFiles : null} />
+                  </>
+                ) : (
                   <>
                     <BigField prefix="github.com/" invalid={check.state === "missing"}>
                       <input
@@ -247,77 +258,43 @@ export default function Launch() {
                         className="h-full min-w-0 flex-1 bg-transparent font-mono text-[16px] outline-none placeholder:text-faint"
                       />
                       {check.state === "checking" && <LoaderCircle size={17} className="mr-4 animate-spin text-muted" />}
-                      {check.state === "found" && check.solFiles !== -1 && (
-                        <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} className="mr-4 flex size-6 items-center justify-center rounded-full bg-ink text-on-ink"><Check size={13} strokeWidth={3} /></motion.span>
-                      )}
                     </BigField>
-                    <div className="mt-3 min-h-[44px]">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div key={check.state + (check.state === "found" ? check.fullName + check.branch : "")} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-                          {check.state === "found" && (
-                            <div className="text-[13px]">
-                              <span className="font-medium">{check.fullName}</span>
-                              {check.description && <span className="text-muted"> · {check.description}</span>}
-                              <div className="mt-1 flex flex-wrap items-center gap-x-3 font-mono text-[12px] text-muted">
-                                <BranchEdit value={check.branch} onChange={setBranch} />
-                                <span className={cx(check.solFiles === 0 && "text-warn", check.solFiles === -1 && "text-bad")}>
-                                  {check.solFiles === null ? "Solidity files not counted" : check.solFiles === -1 ? "no such branch" : check.solFiles === 0 ? "no Solidity files on this branch" : `${check.solFiles} Solidity file${check.solFiles === 1 ? "" : "s"}`}
-                                </span>
-                              </div>
-                            </div>
-                          )}
-                          {check.state === "missing" && <p className="text-[13px] text-bad">Not found, or private. Only public repos for now.</p>}
-                          {check.state === "unknown" && <p className="text-[13px] text-muted">Couldn't reach GitHub right now. We check the repo before anything starts.</p>}
-                        </motion.div>
-                      </AnimatePresence>
+                    <div className="mt-3 min-h-[24px] text-[13px]">
+                      {check.state === "missing" && <p className="text-bad">Not found, or private. Only public repos for now.</p>}
+                      {check.state === "unknown" && (
+                        <p className="text-muted">
+                          {check.resetAt
+                            ? `GitHub's hourly limit for this network is used up; it resets in ${Math.max(1, Math.ceil((check.resetAt - Date.now()) / 60000))} min. You can continue: we check the repo before anything starts.`
+                            : "Couldn't reach GitHub right now. You can continue: we check the repo before anything starts."}
+                        </p>
+                      )}
                     </div>
                   </>
                 )}
-                {kind === "files" && <FileDrop label="Contracts" hint="Vault.sol" files={files} onChange={setFiles} required />}
-                {kind === "address" && (
-                  <div className="flex flex-col gap-2.5">
-                    <BigField invalid={!!address.trim() && !isAddress(address)}>
-                      <select value={chain} onChange={(e) => setChain(e.target.value)} className="h-full border-r border-line bg-transparent pr-2 pl-4 text-[14px] outline-none">
-                        {CHAINS.map((c) => <option key={c}>{c}</option>)}
-                      </select>
-                      <input autoFocus spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x…" className="h-full min-w-0 flex-1 bg-transparent px-4 font-mono text-[15px] outline-none placeholder:text-faint" />
-                    </BigField>
-                    <BigField>
-                      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Project name" className="h-full min-w-0 flex-1 bg-transparent px-4 text-[15px] outline-none placeholder:text-faint" />
-                    </BigField>
-                  </div>
-                )}
-                <div className="mt-4 flex flex-wrap gap-x-5 text-[13px] text-muted">
-                  {kind !== "github" && <TextLink onClick={() => setKind("github")}>Use a GitHub repo</TextLink>}
-                  {kind !== "files" && <TextLink onClick={() => setKind("files")}>{kind === "github" ? "Not on GitHub? Upload .sol files" : "Upload .sol files"}</TextLink>}
-                  {kind !== "address" && <TextLink onClick={() => setKind("address")}>Use a deployed address</TextLink>}
-                </div>
                 <Footer onBack={back} onNext={next} disabled={!codeOk} />
               </Question>
             )}
 
             {screen === "brief" && (
               <Question title="Anything we should know?" sub="What it does, what changed recently, what worries you. Skip it and we check everything.">
-                <textarea
-                  autoFocus value={brief} onChange={(e) => setBrief(e.target.value)} rows={5}
-                  placeholder="We added a sweep function and an emergency pause last week. Nobody outside the team has looked at it."
-                  className="w-full resize-none rounded-[16px] border border-line-strong bg-surface px-5 py-4 text-[15px] leading-relaxed outline-none transition-colors placeholder:text-faint focus:border-ink"
-                />
-                <div className="mt-5 mb-2.5 text-[13px] font-medium">Specific worries <span className="font-normal text-muted">optional</span></div>
-                <div className="flex flex-wrap gap-2">
-                  {FOCUS_AREAS.map((a) => {
-                    const on = focus.includes(a);
-                    return (
-                      <button
-                        key={a} aria-pressed={on} onClick={() => setFocus((f) => (on ? f.filter((x) => x !== a) : [...f, a]))}
-                        className={cx("h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors duration-150", on ? "border-ink bg-ink text-on-ink" : "border-line-strong bg-surface text-ink-2 hover:border-ink")}
-                      >
-                        {a}
-                      </button>
-                    );
-                  })}
-                </div>
-                <Footer onBack={back} onNext={next} label={brief.trim() || focus.length ? "Continue" : "Skip"} />
+                <label className="block overflow-hidden rounded-[16px] border border-line bg-surface transition-[border-color,box-shadow] focus-within:border-ink focus-within:shadow-[inset_0_0_0_1px_var(--color-ink)]">
+                  <span className="flex items-center gap-3 px-4 pt-3.5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunken text-ink-2"><NotebookPen size={16} /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[11.5px] text-muted">Brief for the attackers</span>
+                      <span className="block text-[14px] font-semibold">{brief.trim() ? `${brief.trim().split(/\s+/).length} words` : "Optional"}</span>
+                    </span>
+                  </span>
+                  <textarea
+                    autoFocus value={brief} onChange={(e) => setBrief(e.target.value.slice(0, 2000))} rows={5}
+                    placeholder="We added a sweep function and an emergency pause last week. Nobody outside the team has looked at it."
+                    className="block w-full resize-none bg-transparent px-4 pt-3 pb-3 text-[15px] leading-relaxed outline-none placeholder:text-faint"
+                  />
+                  <span className="flex items-center justify-between gap-4 border-t border-line px-4 py-2 text-[11.5px] text-muted">
+                    <span>Shown on the campaign page when the community funds it.</span>
+                    <span className="shrink-0 font-mono tabular-nums">{brief.length} / 2000</span>
+                  </span>
+                </label>                <Footer onBack={back} onNext={next} label={brief.trim() ? "Continue" : "Skip"} />
               </Question>
             )}
 
@@ -468,24 +445,4 @@ function WalletRow({ icon, title, sub, onClick, disabled, busy }: { icon: ReactN
   );
 }
 
-function BranchEdit({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [edit, setEdit] = useState(false);
-  if (edit)
-    return (
-      <input
-        autoFocus defaultValue={value}
-        onBlur={(e) => { onChange(e.target.value.trim()); setEdit(false); }}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); (e.target as HTMLInputElement).blur(); } }}
-        className="h-6 w-32 rounded-[6px] border border-line-strong bg-surface px-1.5 text-[12px] text-ink outline-none focus:border-ink"
-      />
-    );
-  return (
-    <button onClick={() => setEdit(true)} className="hover:text-ink" title="Change branch">
-      branch {value} <span className="underline underline-offset-2">change</span>
-    </button>
-  );
-}
 
-function TextLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return <button onClick={onClick} className="underline-offset-4 hover:text-ink hover:underline">{children}</button>;
-}

@@ -5,8 +5,9 @@
  * who pays on the first screen; who pays, target and contact on the funding step). Under it, the
  * chain visual, sized to whatever height is left so the screen fits the window.
  */
-import { motion } from "motion/react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import type { ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, LoaderCircle, Mail, Users, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 import { cx } from "../components/ui";
 import type { RepoCheck } from "../lib/github";
@@ -35,12 +36,12 @@ export function HeroScreen({ screen, ctx }: { screen: "start" | "fund"; ctx: Her
           {start ? "Get your contract attacked" : "Fund the audit"}
           <span className="block text-faint">{start ? "before someone else does." : "yourself, or with your community."}</span>
         </h1>
-        <p className="mt-4 max-w-[540px] text-[15px] leading-relaxed text-ink-2 [view-transition-name:hero-sub]">
-          {start
-            ? "AI agents attack it in an isolated sandbox. Every finding comes with a test that proves it. You pay, or your community does."
-            : "Pay for it yourself, or open a public campaign where every donation is listed. Nothing is charged now."}
-        </p>
-        <div className="mt-5 flex w-full justify-center [view-transition-name:hero-bar]">{start ? <CommandBar ctx={ctx} /> : <FundBar ctx={ctx} />}</div>
+        {start && (
+          <p className="mt-4 max-w-[540px] text-[15px] leading-relaxed text-ink-2 [view-transition-name:hero-sub]">
+            AI agents attack it in an isolated sandbox. Every finding comes with a test that proves it. You pay, or your community does.
+          </p>
+        )}
+        <div className={cx("flex w-full justify-center [view-transition-name:hero-bar]", start ? "mt-5" : "mt-7")}>{start ? <CommandBar ctx={ctx} /> : <FundBar ctx={ctx} />}</div>
       </div>
 
       {/* the stage: the same place and view as on the campaign page */}
@@ -84,46 +85,87 @@ function CommandBar({ ctx }: { ctx: HeroCtx }) {
   );
 }
 
+const PRESETS = [1000, 2500, 5000];
+
+/** Who pays: two choices side by side, then the fields that choice needs, then the action. */
 function FundBar({ ctx }: { ctx: HeroCtx }) {
   const community = ctx.funding === "community";
   return (
-    <div className="flex w-full max-w-[860px] flex-col items-center gap-3">
-      <div className={BAR}>
-        <div className="w-full sm:w-[220px]"><PaySwitch value={ctx.funding} onChange={ctx.setFunding} id="fund" /></div>
-        {community && (
-          <label className="flex h-12 items-center gap-1 rounded-full bg-sunken px-4" title="A placeholder until pricing is set">
-            <span className="text-[12px] text-muted">target</span>
-            <span className="ml-1 font-mono text-[14px] text-faint">$</span>
-            <input type="number" min={50} step={50} value={ctx.goal} onChange={(e) => ctx.setGoal(Math.max(0, Number(e.target.value)))} className="w-20 bg-transparent font-mono text-[14px] outline-none" />
-          </label>
-        )}
-        <input
-          value={ctx.contact} onChange={(e) => ctx.setContact(e.target.value)} placeholder="Quote to: email or Telegram (optional)"
-          className="h-12 min-w-0 flex-1 bg-transparent px-4 text-[14px] outline-none placeholder:text-faint"
-        />
-        <button onClick={ctx.next} disabled={!ctx.fundingOk || !!ctx.opening} className={GO}>
-          {ctx.opening ? <><LoaderCircle size={16} className="animate-spin" /> Opening…</> : <>{community ? "Create page" : "Send"} <ArrowRight size={16} /></>}
-        </button>
+    <div className="flex w-full max-w-[760px] flex-col items-center gap-3">
+      <div className="w-full rounded-[24px] border border-line bg-surface p-2 text-left">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <PayChoice
+            on={ctx.funding === "self"} onClick={() => ctx.setFunding("self")} icon={<Wallet size={17} />}
+            title="I'll pay" sub="We send you a quote. You pay when you accept it."
+          />
+          <PayChoice
+            on={community} onClick={() => ctx.setFunding("community")} icon={<Users size={17} />}
+            title="Community" sub="A public page. Anyone chips in, every donation listed."
+          />
+        </div>
+
+        <AnimatePresence initial={false}>
+          {ctx.funding && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+              <div className="mt-2 flex flex-col gap-2 border-t border-line px-2 pt-3 pb-1 sm:flex-row sm:items-center">
+                {community && (
+                  <div className="flex h-12 shrink-0 items-center gap-1 rounded-full bg-sunken pr-1.5 pl-4" title="A placeholder until pricing is set">
+                    <span className="mr-1 text-[12px] text-muted">Target</span>
+                    <span className="font-mono text-[14px] text-faint">$</span>
+                    <input
+                      inputMode="numeric" value={ctx.goal ? ctx.goal.toLocaleString("en-US") : ""} aria-label="Funding target in dollars"
+                      onChange={(e) => ctx.setGoal(Math.max(0, Number(e.target.value.replace(/[^0-9]/g, "")) || 0))}
+                      className="w-[58px] bg-transparent font-mono text-[14px] font-semibold outline-none"
+                    />
+                    <span className="flex gap-0.5">
+                      {PRESETS.map((v) => (
+                        <button key={v} onClick={() => ctx.setGoal(v)} className={cx("h-9 rounded-full px-2.5 font-mono text-[11.5px] transition-colors", ctx.goal === v ? "bg-ink text-on-ink" : "text-muted hover:bg-surface hover:text-ink")}>
+                          {v / 1000}k
+                        </button>
+                      ))}
+                    </span>
+                  </div>
+                )}
+                <label className="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-full px-4 transition-colors focus-within:bg-sunken">
+                  <Mail size={15} className="shrink-0 text-faint" />
+                  <input
+                    value={ctx.contact} onChange={(e) => ctx.setContact(e.target.value)} placeholder={community ? "Quote to (optional)" : "Email or Telegram for the quote"}
+                    className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-faint"
+                  />
+                </label>
+                <button onClick={ctx.next} disabled={!ctx.fundingOk || !!ctx.opening} className={GO}>
+                  {ctx.opening ? <><LoaderCircle size={16} className="animate-spin" /> Opening…</> : <>{community ? "Create page" : "Send request"} <ArrowRight size={16} /></>}
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <div className="flex items-center gap-4 text-[13px] text-muted">
-        <button onClick={ctx.back} className="inline-flex items-center gap-1.5 hover:text-ink"><ArrowLeft size={13} /> Back</button>
+        <button onClick={ctx.back} className="inline-flex items-center gap-1.5 font-medium hover:text-ink"><ArrowLeft size={14} /> Back <kbd className="ml-0.5 font-mono text-[11px] text-faint">esc</kbd></button>
         {ctx.openError ? <span className="max-w-[560px] truncate text-bad" title={ctx.openError}>{ctx.openError}</span>
           : ctx.opening ? <span className="text-ink">{ctx.opening}</span>
-          : community && <span>The target is a placeholder until pricing is set.</span>}
+          : <span>{community ? "Nothing is charged now. The target is a placeholder until pricing is set." : "Nothing is charged now."}</span>}
       </div>
     </div>
   );
 }
 
-function PaySwitch({ value, onChange, id }: { value: Funding; onChange: (f: "self" | "community") => void; id: string }) {
+/** One way to pay, as a card: the chosen one is outlined in ink and ticked. */
+function PayChoice({ on, onClick, icon, title, sub }: { on: boolean; onClick: () => void; icon: ReactNode; title: string; sub: string }) {
   return (
-    <div className="grid grid-cols-2 gap-1 rounded-[12px] bg-ink/[0.05] p-1">
-      {([["self", "I'll pay"], ["community", "Community"]] as const).map(([k, label]) => (
-        <button key={k} onClick={() => onChange(k)} aria-pressed={value === k} className={cx("relative h-9 rounded-[9px] text-[13px] font-semibold transition-colors", value === k ? "text-on-ink" : "text-muted hover:text-ink")}>
-          {value === k && <motion.span layoutId={`pay-${id}`} className="absolute inset-0 rounded-[9px] bg-ink" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
-          <span className="relative">{label}</span>
-        </button>
-      ))}
-    </div>
+    <button
+      onClick={onClick} aria-pressed={on}
+      className={cx("group flex items-center gap-3.5 rounded-[16px] border px-4 py-3 text-left transition-colors", on ? "border-ink bg-surface shadow-[inset_0_0_0_1px_var(--color-ink)]" : "border-transparent bg-sunken hover:border-line-strong")}
+    >
+      <span className={cx("flex size-10 shrink-0 items-center justify-center rounded-full transition-colors", on ? "bg-ink text-on-ink" : "bg-surface text-ink-2")}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">{title}</span>
+        <span className="block text-[12.5px] leading-snug text-muted">{sub}</span>
+      </span>
+      <span className={cx("flex size-[18px] shrink-0 items-center justify-center rounded-full border transition-colors", on ? "border-ink bg-ink text-on-ink" : "border-line-strong")}>
+        {on && <Check size={11} strokeWidth={3.5} />}
+      </span>
+    </button>
   );
 }

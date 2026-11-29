@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from breachzero.sandbox.workspace import ROOT
 from breachzero.server import audits as A
 from breachzero.server import firewall as F
+from breachzero.server import github as gh
 from breachzero.server import mode as modes
 from breachzero.server import monitors as M
 from breachzero.server.core import EventLog
@@ -182,6 +183,9 @@ def create_app(store: Store | None = None, market=None, firewall: F.FirewallMana
     threading.Thread(target=lambda: cache.setdefault("tools", _tool_status()), daemon=True).start()
 
     # ------------------------------------------------------------------ system
+    # GitHub lookups for the /launch wizard, with the server's token (server/github.py).
+    gh.mount(app)
+
     @app.get("/api/health")
     def health():
         store.ping()
