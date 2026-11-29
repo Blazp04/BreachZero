@@ -109,3 +109,17 @@ def test_response_plan_never_executes_and_names_the_live_requirements():
     assert not response_plan(31337, "0x5FbDB2315678afecb367f032d93F642f64180aa3", "pause()", sandbox=True)["live_chain"]
     with pytest.raises(ValueError):
         response_plan(1, "0x5FbDB2315678afecb367f032d93F642f64180aa3", "transfer(address)", sandbox=False)
+
+
+def test_the_mode_header_picks_demo_live_or_everything():
+    from starlette.requests import Request
+
+    from breachzero.server import mode
+
+    ask = lambda value: mode.requested(Request({"type": "http", "headers": [(b"x-breachzero-mode", value.encode())] if value else []}))  # noqa: E731
+    assert (ask("demo"), ask("live"), ask("Production"), ask(""), ask("other")) == (True, False, False, None, None)
+    rows = [{"kind": "drill"}, {"kind": "watch", "sandbox": False}, {"kind": "firewall-drill"}]
+    assert [r["demo"] for r in mode.only(rows, None, mode.session_is_demo)] == [True, False, True]
+    assert mode.only(rows, False, mode.session_is_demo) == [{"kind": "watch", "sandbox": False, "demo": False}]
+    assert mode.request_is_demo({"repo": "fixture:demo-vault"}) and not mode.request_is_demo({"repo": "https://x/y"})
+    assert mode.deployment_is_demo({"sandbox": True}) and not mode.deployment_is_demo(None)

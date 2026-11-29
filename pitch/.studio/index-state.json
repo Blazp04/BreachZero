@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "indexedAt": "2026-11-28T21:04:09.028Z",
-  "commit": "912cb7193f1bfdde9f592ea66d4ea58549ec1f09",
+  "indexedAt": "2026-11-29T09:40:54.198Z",
+  "commit": "27b6123147e6089130810e2e6f003e7e8e4e58ee",
   "files": {
     "PITCH_HR.md": "f84f5ff08f6e5e3e2eb7fd74af38197fc40f9642",
     "deck/_variants/demo-proof.css": "c26b00300efe3c19d1a213a838cefb88dc250c70",
@@ -17,6 +17,7 @@
     "deck/media/monitor.mp4": "2fc866d8e0cc760823f13b155a960e50ba3fb267",
     "deck/media/run.jpg": "ccac09f1448fa1faf7d15dbdf8a566426d86c68c",
     "deck/media/run.mp4": "b267d10c02044028f62e917c16ac3ab4508b9885",
+    "deck/pitch-2min.html": "a5aa3bb79cd3a6793834f749f8df41a8c207bccd",
     "research/01_problem_prijetnje.md": "fc4d9e5e5230ceba0f032a4dc30a5103b559ba81",
     "research/02_ai_modeli.md": "f50b9bbf469bd8c032163294ce3f62c60ad665c9",
     "research/03_trziste_poslovni_model.md": "da97370fc38aeb912ae868e5c5f7238fd31cc79c",

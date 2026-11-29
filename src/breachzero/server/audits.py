@@ -16,6 +16,7 @@ from breachzero import report as reporting
 from breachzero.models import utcnow
 from breachzero.pipeline import AuditConfig, AuditPipeline
 from breachzero.sandbox.workspace import ROOT
+from breachzero.server import mode as M
 from breachzero.server.core import EventLog, read_json, write_json
 from breachzero.store import INTERRUPTED_RUN, Store
 
@@ -79,7 +80,9 @@ class AuditManager:
 
     # ------------------------------------------------------------------ start
     def start(self, *, sample: str | None, contracts: list[dict], tests: list[dict], mode: str,
-              depth: str = "quick", max_iterations: int | None = None) -> str:
+              depth: str = "quick", max_iterations: int | None = None, demo: bool | None = None) -> str:
+        """`demo` is the mode the run is started in (see `server/mode.py`); a sample or the scripted
+        playbook is always demo."""
         if mode not in {"ai", "scripted", "tools"}:
             raise ValueError("mode must be ai, scripted or tools")
         contract_paths, test_paths = self._inputs(sample, contracts, tests)
@@ -103,7 +106,7 @@ class AuditManager:
         run_id = pipeline.run_id
         meta = {"run_id": run_id, "target": pipeline.report.target, "mode": mode, "depth": depth,
                 "sample": sample, "status": "running", "started_at": utcnow(), "finished_at": None,
-                "accepted": None, "error": None}
+                "accepted": None, "error": None, "demo": bool(sample or mode == "scripted" or demo)}
         uploaded = None if sample else [{"kind": kind, "name": f["name"], "content": f["content"]}
                                         for kind, items in (("contract", contracts), ("test", tests)) for f in items]
         event_log = EventLog(pipeline.run_dir / "events.jsonl", on_append=lambda ev: self.store.add_event(run_id, ev))
@@ -184,9 +187,10 @@ class AuditManager:
             return {**meta, "status": "failed", "error": INTERRUPTED_RUN}
         return meta
 
-    def list(self) -> list[dict]:
+    def list(self, demo: bool | None = None) -> list[dict]:
+        """Newest first. `demo` True or False keeps the runs of that mode only (see `server/mode.py`)."""
         self.sync_from_disk()
-        return [self._live(r) for r in self.store.runs()]
+        return M.only((self._live(r) for r in self.store.runs()), demo, M.run_is_demo)
 
     def detail(self, run_id: str) -> dict | None:
         if not _RUN_ID.fullmatch(run_id):
@@ -195,6 +199,7 @@ class AuditManager:
         if rec is None:
             return None
         summary = {**self._live(rec["meta"]), **rec["digest"], "has_events": rec["has_events"]}
+        summary["demo"] = M.run_is_demo(summary)
         d = self._dir(run_id)
         versions = sorted((p.name for p in (d / "versions").glob("v*") if p.is_dir()),
                           key=lambda n: int(n[1:])) if d and (d / "versions").exists() else []

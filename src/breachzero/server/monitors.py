@@ -16,6 +16,7 @@ from breachzero import events
 from breachzero.models import utcnow
 from breachzero.policy import SANDBOX_CHAIN_IDS, is_loopback_url
 from breachzero.sandbox.workspace import ROOT
+from breachzero.server import mode as M
 from breachzero.server.core import EventLog, read_json, write_json
 from breachzero.store import INTERRUPTED_SESSION, Store
 
@@ -90,7 +91,7 @@ class MonitorManager:
 
         if any(s.id.startswith("monitor-drill") and s.thread and s.thread.is_alive() for s in self.active.values()):
             raise ValueError("a drill is already running")
-        d, meta, s = self._new("drill", {"title": "Sandbox drill", "chain_id": 31337, "sandbox": True,
+        d, meta, s = self._new("drill", {"title": "Sandbox drill", "chain_id": 31337, "sandbox": True, "demo": True,
                                          "contracts": [{"name": "CommunityVault", "address": None}]})
 
         def on_ready(mon, vault):
@@ -100,7 +101,8 @@ class MonitorManager:
         self._run(d, meta, s, lambda: run_drill(d, pace_s=0.9, on_ready=on_ready, stop=s.stop))
         return s.id
 
-    def start_watch(self, rpc: str, contracts: list[dict]) -> str:
+    def start_watch(self, rpc: str, contracts: list[dict], demo: bool | None = None) -> str:
+        """A read-only watch. `demo` is the mode it is started in; without one, a sandbox chain is demo."""
         from web3 import Web3
 
         from breachzero.monitor.watcher import Monitor, MonitorConfig
@@ -126,7 +128,8 @@ class MonitorManager:
         sandbox = mon.chain_id in SANDBOX_CHAIN_IDS and is_loopback_url(rpc)
         listed = [{"name": wc.name, "address": wc.address} for wc in cfg.contracts]
         d, meta, s = self._new("watch", {"title": listed[0]["name"] or "Watched contract", "chain_id": mon.chain_id,
-                                         "sandbox": sandbox, "contracts": listed, "rpc_host": u.hostname})
+                                         "sandbox": sandbox, "contracts": listed, "rpc_host": u.hostname,
+                                         "demo": sandbox if demo is None else bool(demo)})
         mon.sink.path = d / "alerts.jsonl"
 
         def work():
@@ -172,11 +175,12 @@ class MonitorManager:
             return {**meta, "status": "failed", "error": INTERRUPTED_SESSION}
         return meta
 
-    def list(self) -> list[dict]:
+    def list(self, demo: bool | None = None) -> list[dict]:
+        """Newest first. `demo` True or False keeps the sessions of that mode only (see `server/mode.py`)."""
         self.sync_from_disk()
         # The table also holds the firewall's drill sessions (ids `firewall-drill-...`); they have
         # their own list under /api/firewall and are not monitoring sessions.
-        out = [self._live(m) for m in self.store.sessions() if _ID.fullmatch(m["id"])]
+        out = M.only((self._live(m) for m in self.store.sessions() if _ID.fullmatch(m["id"])), demo, M.session_is_demo)
         return sorted(out, key=lambda s: s["id"].split("-", 2)[2], reverse=True)
 
     def detail(self, sid: str) -> dict | None:

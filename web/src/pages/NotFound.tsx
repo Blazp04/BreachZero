@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, LayoutGrid, Plus, Radar, ScanSearch, Settings as SettingsIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, LayoutGrid, Plus, ScanSearch, Settings as SettingsIcon, Shield } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Mark } from "../components/Brand";
 import { cx } from "../components/ui";
@@ -11,7 +11,7 @@ type Variant = "a" | "b" | "c";
 const PLACES = [
   { to: "/", label: "Dashboard", hint: "Overview of audits and monitoring", icon: LayoutGrid },
   { to: "/audits", label: "Audits", hint: "Every audit run and its findings", icon: ScanSearch },
-  { to: "/monitoring", label: "Monitoring", hint: "Live sessions and alerts", icon: Radar },
+  { to: "/protection", label: "Protection", hint: "Watched and guarded contracts, drills", icon: Shield },
   { to: "/settings", label: "Settings", hint: "Toolchain and AI agents", icon: SettingsIcon },
 ];
 

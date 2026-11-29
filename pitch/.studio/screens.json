@@ -141,6 +141,166 @@
       "file": "deck/index.html",
       "group": "Kraj",
       "description": "Dark closing slide with the team names."
+    },
+    {
+      "id": "p2-title",
+      "name": "BreachZero — Prije deploya napadamo. Poslije čuvamo.",
+      "route": "/pitch-2min.html#1",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Uvod",
+      "description": "Holding title slide (dark, dotted background, animated mark); the rehearsal clock starts on the first click."
+    },
+    {
+      "id": "p2-hook",
+      "name": "≈ 13.600 ETH ukradeno kroz greške u kodu.",
+      "route": "/pitch-2min.html#2",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Problem",
+      "description": "2 steps: dates 1. 10. – 27. 11. 2026. → ETH count-up with an exploit timeline (DefiLlama data embedded) → the same sum as ≈ 27 mil. €."
+    },
+    {
+      "id": "p2-ai-attackers",
+      "name": "Napadač više ne mora biti čovjek.",
+      "route": "/pitch-2min.html#3",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Problem",
+      "description": "The sentence alone, then on the click the numbers."
+    },
+    {
+      "id": "p2-flash-loan",
+      "name": "Sve u jednoj transakciji.",
+      "route": "/pitch-2min.html#4",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Problem",
+      "description": "Big clock (one block, seconds) and the flash-loan steps: borrow, buy votes, vote a payout, drain the treasury, repay."
+    },
+    {
+      "id": "p2-solution",
+      "name": "BreachZero — AI koji napada vaš pametni ugovor prije nego što to učini netko drugi.",
+      "route": "/pitch-2min.html#5",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Rješenje",
+      "description": "Dark hero slide: animated mark, wordmark and tagline."
+    },
+    {
+      "id": "p2-run-stage",
+      "name": "Vault.sol — ranjivosti",
+      "route": "/pitch-2min.html#6",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Prije deploya",
+      "description": "The app's run view ported from the web app: attack until 4 findings (open/fixed counters), then on the click the fix and re-attack loop down to 0."
+    },
+    {
+      "id": "p2-turn",
+      "name": "Sad kreće belaj.",
+      "route": "/pitch-2min.html#7",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Nakon deploya",
+      "description": "Testirano, Popravljeno, Deployano, each crossed off, then \"Sad kreće belaj.\" alone, centred."
+    },
+    {
+      "id": "p2-cloudflare",
+      "name": "Web ima Cloudflare.",
+      "route": "/pitch-2min.html#8",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Nakon deploya",
+      "description": "The web has a middleman in front of it."
+    },
+    {
+      "id": "p2-guard",
+      "name": "Vaš ugovor stoji sam. — Više ne. BreachZero Guard.",
+      "route": "/pitch-2min.html#9",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Nakon deploya",
+      "description": "1 step: canvas particles around a lone contract, then the Guard: the contract opens with the Guard's mark and rules inside, where a red call is stopped and rolled back."
+    },
+    {
+      "id": "p2-same-bug",
+      "name": "Ista kategorija greške. — Šesti put ne prolazi.",
+      "route": "/pitch-2min.html#10",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Nakon deploya",
+      "description": "Ruler of days on canvas; five protocols with share-accounting bugs are hit on their dates, then the sixth contract carries its audit's rules and rolls the exploit back."
+    },
+    {
+      "id": "p2-community",
+      "name": "Nema budžeta za audit? Financira ga zajednica.",
+      "route": "/pitch-2min.html?community=1#11",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Zajednica",
+      "description": "Optional slide, off by default: shown only with key O or ?community=1, when it takes position 11 and shifts the slides after it by one."
+    },
+    {
+      "id": "p2-team",
+      "name": "Mi gradimo BreachZero.",
+      "route": "/pitch-2min.html#11",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Tim",
+      "description": "Team slide; team/blaz.jpg and team/oliver.jpg are used when present."
+    },
+    {
+      "id": "p2-close",
+      "name": "BreachZero. — Prije deploya napadamo. Poslije čuvamo.",
+      "route": "/pitch-2min.html#12",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Kraj",
+      "description": "Dark closing slide with the mark and the close line."
+    },
+    {
+      "id": "p2-qa-hook",
+      "name": "Hook, a ne gateway.",
+      "route": "/pitch-2min.html#13",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q1: How does the Guard stop a transaction? The contract checks itself inside the same transaction."
+    },
+    {
+      "id": "p2-qa-guard-down",
+      "name": "Guard može blokirati ili odgoditi.",
+      "route": "/pitch-2min.html#14",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q2: What if BreachZero itself is hacked or down? It can never move money."
+    },
+    {
+      "id": "p2-qa-no-exploit",
+      "name": "Bez exploita nema nalaza.",
+      "route": "/pitch-2min.html#15",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q3: Can the AI invent a finding? No passing tests, no fix."
+    },
+    {
+      "id": "p2-qa-model",
+      "name": "Otvoren model.",
+      "route": "/pitch-2min.html#16",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q4: Why GLM-5.3? The client's code does not have to go anywhere."
+    },
+    {
+      "id": "p2-qa-limits",
+      "name": "Nikad ne kažemo da je ugovor siguran.",
+      "route": "/pitch-2min.html#17",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q5: What do you not solve? Where the limits are."
+    },
+    {
+      "id": "p2-qa-competition",
+      "name": "Drugi prodaju firewall.",
+      "route": "/pitch-2min.html#18",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q6: Who is the competition? Our goal: the rules that go into the firewall."
+    },
+    {
+      "id": "p2-qa-sources",
+      "name": "Svaka brojka ima izvor.",
+      "route": "/pitch-2min.html#19",
+      "file": "deck/pitch-2min.html",
+      "group": "2 min · Q&A",
+      "description": "Q7: Where do the numbers come from?"
     }
   ]
 }

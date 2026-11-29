@@ -277,7 +277,7 @@ html[lang="en"] .hk-date span { font-size: 188px; }
 @keyframes nodeShake { 0% { transform: translate(-7px, 2px); } 25% { transform: translate(6px, -2px); } 50% { transform: translate(-4px, 1px); } 75% { transform: translate(2px, 0); } 100% { transform: none; } }
 .ink .st.fin span { color: #55595f; }
 
-/* ------------------------------------------------------------------ 7 · the turn: three words, each crossed off as done, the contract gets its lock, then the trouble starts */
+/* ------------------------------------------------------------------ 7 · the turn: three words, each crossed off as done; they clear and the trouble starts, centred on the whole screen */
 .tr-w { font-family: var(--display); font-weight: 700; font-size: 150px; line-height: 1.04; letter-spacing: -0.045em; opacity: 0; }
 .tr-w span { position: relative; display: inline-block; color: #fff; }
 .tr-w span::after { content: ""; position: absolute; left: -14px; right: -14px; top: 55%; height: 13px; border-radius: 7px; background: var(--brand); transform: scaleX(0); transform-origin: left; }
@@ -286,17 +286,12 @@ html[lang="en"] .hk-date span { font-size: 188px; }
 .slide.active .tr-w span::after { animation: trStrike 0.35s cubic-bezier(0.5, 0, 0.2, 1) forwards; animation-delay: calc(0.85s + var(--i) * 1s); }
 @keyframes trStrike { to { transform: scaleX(1); } }
 @keyframes trDim { to { color: #55595f; } }
-.tr-box { position: absolute !important; right: 130px; top: 250px; }
-.tr-main { position: relative; width: 440px; height: 260px; border-radius: 30px; background: #1c1d21; border: 2px solid #3a3d43; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--brand); opacity: 0; }
-.slide.active .tr-main { animation: drop 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) 2.3s both, trLock 0.4s ease 3s forwards; }
-@keyframes trLock { to { border-color: var(--signal); } }
-.tr-main b { font-family: var(--display); font-size: 52px; letter-spacing: -0.02em; color: #fff; }
-.tr-lock { position: absolute; top: -38px; right: -38px; width: 92px; height: 92px; border-radius: 50%; background: var(--signal); color: #fff; display: flex; align-items: center; justify-content: center; transform: scale(0) rotate(-30deg); }
-.slide.active .tr-lock { animation: trLockIn 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 3s both; }
-@keyframes trLockIn { to { transform: none; } }
-.tr-q { margin-top: auto; font-family: var(--display); font-weight: 700; font-size: 150px; line-height: 1; letter-spacing: -0.045em; color: #fff; opacity: 0; }
+.slide.active .tr-list { animation: trOut 0.45s ease 3.25s forwards; }
+@keyframes trOut { to { opacity: 0; transform: translateY(-30px); } }
+.tr-q { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-family: var(--display); font-weight: 700; font-size: 230px; line-height: 1; letter-spacing: -0.05em; color: #fff; opacity: 0; }
 .tr-q b { font-weight: 700; color: var(--signal); }
-.slide.active .tr-q { animation: rise 0.8s var(--ease) 3.7s both; }
+html[lang="en"] .tr-q { font-size: 176px; }   /* the English line is longer */
+.slide.active .tr-q { animation: rise 0.8s var(--ease) 3.5s both; }
 
 /* ------------------------------------------------------------------ 8, 9 · one lane per slide: the web has a middleman; your contract stands alone, then the Guard (particles on a canvas) */
 .swap-h { position: relative; height: 150px; margin-top: 14px; }
@@ -334,40 +329,53 @@ html[lang="en"] .hk-date span { font-size: 188px; }
 .st1 .node-l.swap .lb1 { opacity: 0; }
 .st1 .node-l.swap .lb2 { opacity: 1; transition-delay: 0.4s; }
 
-/* ------------------------------------------------------------------ 10 · a timeline of two months: one attack, reused on five protocols on their real dates; the Guard stands before the sixth. Flat, no glow */
+/* ------------------------------------------------------------------ 10 · a ruler of two months that time runs along, fast. The attack comes in as one small pattern
+   (the same zigzag each time: one category of bug); when it lands on one of the five dates a pin shoots up with what was lost there and the loss
+   counter adds it up. The sixth date is the audience's own contract: on the click the pattern's lime outline (the rule from the audit) waits
+   there, the same attack fits it, turns lime and stops, and nothing is lost. No icons, so nothing to decode. Flat, no glow */
 .rc-stage { position: relative; flex: 1; min-height: 0; margin-top: 24px; }
 .rc-stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; }
-.rc-axis { position: absolute; left: 40px; width: 1380px; top: 390px; height: 2px; margin-top: -1px; background: #3a3d43; }
-.rc-axis::after { content: ""; position: absolute; left: 100%; top: 0; width: 280px; height: 2px; background: repeating-linear-gradient(90deg, #3a3d43 0 8px, transparent 8px 18px); }
-.rc-tick { position: absolute; top: 300px; width: 2px; height: 90px; background: #3a3d43; }
-.rc-mo { position: absolute; top: 296px; font-family: var(--mono); font-size: 17px; letter-spacing: 0.1em; text-transform: uppercase; color: #696e76; }
-.rc-n { position: absolute; top: 390px; z-index: 2; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #1c1d21; color: #d7d9dd; box-shadow: inset 0 0 0 1.5px #3a3d43; opacity: 0; transition: background 0.3s, color 0.3s, box-shadow 0.3s; }
-.slide.active .rc-n { animation: pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both; animation-delay: calc(0.2s + var(--i) * 0.07s); }
-.rc-n.hurt { background: #3a1517; color: #ff8a8c; box-shadow: inset 0 0 0 3px var(--signal); }
-.slide.active .rc-n.shake { animation: nodeShake 0.35s steps(1); opacity: 1; }
-.rc-n.q { background: var(--ink); box-shadow: none; border: 2px dashed #3a3d43; color: #5d6168; font-family: var(--display); font-weight: 800; font-size: 46px; transition: border-color 0.4s, color 0.4s, background 0.4s; }
-.rc-n.q .ic { position: absolute; display: flex; opacity: 0; transition: opacity 0.3s; }
-.rc-n.q .qm { transition: opacity 0.3s; }
-.st1 .rc-n.q { border: 3px solid var(--brand); color: var(--brand); background: #1c1d21; }
-.st1 .rc-n.q .ic { opacity: 1; } .st1 .rc-n.q .qm { opacity: 0; }
-.rc-g { position: absolute; top: 390px; z-index: 3; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--brand); box-shadow: 0 0 0 10px rgb(197 248 42 / 0.14); transform: scale(0); transition: transform 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.1s; }
-.st1 .rc-g { transform: none; }
+.rc-mo { position: absolute; top: 318px; font-family: var(--mono); font-size: 17px; letter-spacing: 0.1em; text-transform: uppercase; color: #696e76; }
+.rc-sum { position: absolute; right: 0; top: 0; text-align: right; }
+.rc-sum em { display: block; font-style: normal; font-family: var(--mono); font-size: 18px; letter-spacing: 0.1em; text-transform: uppercase; color: #696e76; }
+.rc-sum b { display: block; margin-top: 4px; font-family: var(--display); font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: #3a3d43; transition: color 0.3s; }
+.rc-sum.on b { color: var(--signal); }
+.rc-sum b.bump { animation: sumBump 0.35s var(--ease); }
+@keyframes sumBump { from { transform: scale(1.08); transform-origin: right; } to { transform: none; } }
+/* a pin: a stem from the ruler, a dot where it stands */
+.rc-pin { position: absolute; z-index: 2; top: 390px; width: 4px; height: 120px; margin-left: -2px; border-radius: 2px; background: var(--signal); transform: scaleY(0); transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+.rc-pin.up { margin-top: -120px; transform-origin: bottom; }
+.rc-pin.dn { transform-origin: top; }
+.rc-pin.on { transform: none; }
+.rc-dot { position: absolute; z-index: 3; top: 390px; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 5px var(--ink); transform: scale(0); transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1), background 0.3s; }
+.rc-dot.on { transform: none; }
 .rc-t { position: absolute; z-index: 2; text-align: center; white-space: nowrap; opacity: 0; }
-.rc-t.dn { top: 456px; transform: translateX(-50%); }
-.rc-t.up { top: 324px; transform: translate(-50%, -100%); }
-.slide.active .rc-t.dn { animation: fadeDn 0.6s var(--ease) both; animation-delay: calc(0.3s + var(--i) * 0.07s); }
-.slide.active .rc-t.up { animation: fadeUpA 0.6s var(--ease) both; animation-delay: calc(0.3s + var(--i) * 0.07s); }
+.rc-t.dn { top: 522px; transform: translateX(-50%); }
+.rc-t.up { top: 258px; transform: translate(-50%, -100%); }
+.slide.active .rc-t.dn.on { animation: fadeDn 0.35s var(--ease) both; }
+.slide.active .rc-t.up.on { animation: fadeUpA 0.35s var(--ease) both; }
 @keyframes fadeDn { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes fadeUpA { from { opacity: 0; transform: translate(-50%, calc(-100% - 14px)); } to { opacity: 1; transform: translate(-50%, -100%); } }
 .rc-t em { display: block; font-style: normal; font-family: var(--mono); font-size: 18px; letter-spacing: 0.06em; color: var(--side-muted); }
+/* the attack's pattern: the same small zigzag on every hit, lime on the sixth once it is caught */
+.rc-t .sig { display: inline-flex; margin-right: 10px; vertical-align: -6px; color: var(--signal); }
+.rc-t.six .sig { color: var(--brand); }
 .rc-t b { display: block; margin-top: 6px; font-family: var(--display); font-weight: 700; font-size: 32px; letter-spacing: -0.03em; }
-.rc-t i { display: block; margin-top: 6px; font-style: normal; font-family: var(--display); font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: -0.04em; color: #55595f; transition: color 0.3s; }
-.rc-t.hit i { color: var(--signal); }
-.rc-t.q b { color: #5d6168; transition: opacity 0.3s; }
-.rc-t.q .b2, .rc-t.q i { position: absolute; left: 50%; top: 0; transform: translateX(-50%); opacity: 0; color: #fff; transition: opacity 0.4s; }
-.rc-t.q i { top: 46px; color: var(--brand); }
-.st1 .rc-t.q .b1 { opacity: 0; }
-.st1 .rc-t.q .b2, .st1 .rc-t.q i { opacity: 1; transition-delay: 0.5s; }
+.rc-t i { display: block; margin-top: 6px; font-style: normal; font-family: var(--display); font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: -0.04em; color: var(--signal); }
+/* the sixth: a dashed pin and a question; on the click a red pin shoots up, turns lime, and the label says what was lost: nothing */
+.rc-pin.six { background: repeating-linear-gradient(180deg, #3a3d43 0 8px, transparent 8px 16px); }
+.rc-pin.six .fill { position: absolute; inset: 0; border-radius: 2px; background: var(--brand); transform: scaleY(0); transform-origin: top; transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.25), background 0.3s; }
+.rc-pin.six.hit .fill { transform: none; }
+.rc-pin.six.safe .fill { background: var(--brand); }
+.rc-dot.six { background: #3a3d43; }
+.rc-dot.six.hit { background: var(--signal); }
+.rc-dot.six.safe { background: var(--brand); }
+.rc-t.six .b1 { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); color: #5d6168; transition: opacity 0.3s; }
+.rc-t.six em, .rc-t.six .b2, .rc-t.six i { opacity: 0; transition: opacity 0.3s; }
+.rc-t.six em { color: var(--brand); }
+.rc-t.six i { color: var(--brand); }
+.rc-t.six.safe .b1 { opacity: 0; }
+.rc-t.six.safe em, .rc-t.six.safe .b2, .rc-t.six.safe i { opacity: 1; }
 
 @keyframes rayIn { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
@@ -552,8 +560,7 @@ body.notes #notes { display: block; }
         <div class="tr-w" style="--i: 1"><span data-en="Fixed.">Popravljeno.</span></div>
         <div class="tr-w" style="--i: 2"><span data-en="Deployed.">Deployano.</span></div>
       </div>
-      <div class="tr-box"><div class="tr-main"><i data-i="code" data-s="60"></i><b>Vault.sol</b><span class="tr-lock"><i data-i="lock" data-s="40" data-w="2.25"></i></span></div></div>
-      <div class="tr-q" data-en="Now the <b>trouble</b> starts.">Sad kreće <b>belaj.</b></div>
+      <div class="tr-q"><span data-en="Now the <b>trouble</b> starts.">Sad kreće <b>belaj.</b></span></div>
       <aside class="note" data-en="Tested, fixed, deployed. And this is where the trouble starts: you cannot patch a deployed contract the way you patch an ordinary app.">Testirano, popravljeno, deployano. I tu kreće belaj: deployan ugovor ne možete zakrpati kao običnu aplikaciju.</aside>
     </section>
 
@@ -592,14 +599,14 @@ body.notes #notes { display: block; }
       <aside class="note" data-en="Your contract stands alone: nothing sits between the attacker and the money. [CLICK] That is why we are building BreachZero Guard, a prototype today: the contract asks it before the money leaves.">Vaš ugovor stoji sam: između napadača i novca nema ničega. [KLIK] Zato gradimo BreachZero Guard, danas prototip: ugovor pita njega prije nego što novac izađe.</aside>
     </section>
 
-    <!-- ============================================================ 10 · The same class of bug, five protocols in a row; the sixth is guarded -->
+    <!-- ============================================================ 10 · One category of bug, five protocols, five separate hits; the sixth carries the rules inside -->
     <section class="slide ink rc" data-enter="chain" data-steps="1" data-t="13">
       <div class="swap-h r">
-        <h1 class="h1 ha" data-en="Same class of bug. Fifth time.<span class='f'>Attackers recycle.</span>">Ista klasa greške. Peti put.<span class="f">Napadači recikliraju.</span></h1>
+        <h1 class="h1 ha" data-en="Same category of bug.<span class='f'>Share accounting: five protocols in two months.</span>">Ista kategorija greške.<span class="f">Obračun udjela: pet protokola u dva mjeseca.</span></h1>
         <h1 class="h1 hb" data-en="The sixth time, it does not pass.<span class='f'>The contract carries the rules from its audit.</span>">Šesti put ne prolazi.<span class="f">Pravila iz audita ugovor nosi sa sobom.</span></h1>
       </div>
       <div class="rc-stage" id="rcStage"></div>
-      <aside class="note" data-en="Attackers recycle: the same category of bug hit five protocols in two months. [CLICK] That is the goal of the Guard: an audit that does not end with a report, but with rules the contract carries with it.">Napadači recikliraju: ista kategorija greške pogodila je pet protokola u dva mjeseca. [KLIK] To je cilj Guarda: audit koji ne završava izvještajem, nego pravilima koja ugovor nosi sa sobom.</aside>
+      <aside class="note" data-en="The same category of bug, share accounting, hit five protocols in two months. [CLICK] The sixth time the contract recognises the pattern, because it carries the rules from its audit, and the attack does not get through.">Ista kategorija greške, obračun udjela, pogodila je pet protokola u dva mjeseca. [KLIK] Šesti put ugovor prepozna taj obrazac, jer pravila iz audita nosi sa sobom, i napad ne prolazi.</aside>
     </section>
 
     <!-- ============================================================ 11 · Community-funded audit (optional: key O) -->
@@ -780,7 +787,7 @@ body.notes #notes { display: block; }
         <div class="tile qt r" style="grid-column: span 4; --d: 150">
           <div class="ic"><i data-i="search" data-s="42"></i></div>
           <div class="big" data-en="Audit firms">Revizorske kuće</div>
-          <p data-en="OpenZeppelin, Trail of Bits, CertiK. A classic audit means weeks of waiting and a one-off report. The big ones now also offer an AI auditor and monitoring.">OpenZeppelin, Trail of Bits, CertiK. Klasičan audit znači tjedne čekanja i jednokratan izvještaj. Veliki danas nude i AI auditor i praćenje.</p>
+          <p data-en="OpenZeppelin, Trail of Bits, CertiK. A classic audit: weeks of waiting and a one-off report. The big ones now offer an AI auditor and monitoring, but they do not prove every finding with an exploit, nor fix the code and attack it again themselves.">OpenZeppelin, Trail of Bits, CertiK. Klasičan audit: tjedni čekanja i jednokratan izvještaj. Veliki sada nude AI auditor i praćenje, ali ne dokazuju svaki nalaz exploitom niti sami popravljaju i ponovno napadaju.</p>
         </div>
         <div class="tile qt r" style="grid-column: span 4; --d: 300">
           <div class="ic"><i data-i="shield" data-s="42"></i></div>
@@ -968,22 +975,27 @@ body.notes #notes { display: block; }
       `<span class="sg-name" style="top:${(SG.rowY(i) - 22).toFixed(1)}px">${n}</span><i class="sg-dot" style="top:${(SG.rowY(i) - 8).toFixed(1)}px"></i>`).join("");
   })(document.getElementById("sgSvg"));
 
-  // 10 · a timeline of the two months: five protocols hit by one bug class (DefiLlama technique "Incorrect Share Accounting") at their
-  // real dates, then the Guard and the sixth contract. [day since 1 Oct, name, USD]
-  const RC = { P: [[1, "GoldPesa", 114900], [13, "UNCX Network", 86000], [18, "AlpsCon", 152809], [26, "Fence Finance", 1010000], [54, "Biswap V3", 51000]], x: (d) => 60 + d * 23.16, XG: 1482, X6: 1622, Y: 390, RN: 48 };
+  // 10 · a ruler of the two months: five protocols whose exploits DefiLlama files under one technique ("Incorrect Share
+  // Accounting"), at their real dates. The root causes differ and nothing links the attackers. Each date gets a pin with what was lost
+  // there, the pins take turns above and below the ruler, and the counter adds them up; the sixth date (SIX, in the future) is the
+  // audience's own contract. [day since 1 Oct, name, USD]
+  const RC = { P: [[1, "GoldPesa", 114900], [13, "UNCX Network", 86000], [18, "AlpsCon", 152809], [26, "Fence Finance", 1010000], [54, "Biswap V3", 51000]], x: (d) => 60 + d * 23.16, Y: 390, TODAY: 57, SIX: 65, END: 66 };
   RC.X = RC.P.map((p) => RC.x(p[0]));
+  RC.X6 = RC.x(RC.SIX);
+  RC.SIG = [[-26, 0], [-14, 0], [-7, -16], [3, 18], [10, 0], [26, 0]];   // the attack's pattern, a small zigzag (centred, 52 wide)
   (function chainRow(el) {
-    el.innerHTML = `<canvas></canvas><i class="rc-axis"></i>` +
-      `<i class="rc-tick" style="left:${RC.x(0)}px"></i><i class="rc-tick" style="left:${RC.x(31).toFixed(1)}px"></i>` +
-      `<span class="rc-mo" style="left:${RC.x(0) + 14}px" data-en="October">Listopad</span><span class="rc-mo" style="left:${(RC.x(31) + 14).toFixed(1)}px" data-en="November">Studeni</span>` +
+    const zero = (l) => (l === "en" ? "$0" : "0 $");
+    el.innerHTML = `<canvas></canvas>` +
+      `<span class="rc-mo" style="left:${RC.x(0) + 12}px" data-en="October">Listopad</span><span class="rc-mo" style="left:${(RC.x(31) + 12).toFixed(1)}px" data-en="November">Studeni</span>` +
+      `<div class="rc-sum"><em data-en="Lost">Izgubljeno</em><b id="rcSum">${zero(lang)}</b></div>` +
       RC.P.map(([d, name, usd], i) => {
-        const hr = (lang = "hr", [dayLabel(d), money(usd)]), en = (lang = "en", [dayLabel(d), money(usd)]), x = RC.X[i].toFixed(1);
-        return `<div class="rc-n v" style="left:${x}px;--i:${i}">${icon("code", 40)}</div>` +
-          `<div class="rc-t v ${i % 2 ? "up" : "dn"}" style="left:${x}px;--i:${i}"><em data-en="${en[0]}">${hr[0]}</em><b>${name}</b><i data-en="${en[1]}">${hr[1]}</i></div>`;
+        const hr = (lang = "hr", [dayLabel(d), money(usd)]), en = (lang = "en", [dayLabel(d), money(usd)]), x = RC.X[i].toFixed(1), side = i % 2 ? "up" : "dn";
+        return `<i class="rc-pin v ${side}" style="left:${x}px"></i><i class="rc-dot v" style="left:${x}px"></i>` +
+          `<div class="rc-t v ${side}" style="left:${x}px"><em><span class="sig"></span><span data-en="${en[0]}">${hr[0]}</span></em><b>${name}</b><i data-en="${en[1]}">${hr[1]}</i></div>`;
       }).join("") +
-      `<div class="rc-g" style="left:${RC.XG}px">${staticMark(46, "#0b0b0c")}</div>` +
-      `<div class="rc-n q" style="left:${RC.X6}px;--i:5"><span class="qm">?</span><span class="ic">${icon("code", 40)}</span></div>` +
-      `<div class="rc-t q dn" style="left:${RC.X6}px;--i:5"><b class="b1" data-en="Who is next?">Tko je sljedeći?</b><b class="b2" data-en="Your contract">Vaš ugovor</b><i>REVERT</i></div>`;
+      `<i class="rc-pin six dn" style="left:${RC.X6.toFixed(1)}px"><i class="fill"></i></i><i class="rc-dot six" style="left:${RC.X6.toFixed(1)}px"></i>` +
+      `<div class="rc-t six dn" style="left:${RC.X6.toFixed(1)}px"><em><span class="sig"></span><span data-en="STOPPED">ZAUSTAVLJENO</span></em><b class="b1" data-en="Who is next?">Tko je sljedeći?</b><b class="b2" data-en="Your contract">Vaš ugovor</b><i data-en="${zero("en")}">${zero("hr")}</i></div>`;
+    el.querySelectorAll(".sig").forEach((g) => (g.innerHTML = `<svg viewBox="-29 -21 58 42" width="34" height="25" aria-hidden="true"><polyline points="${RC.SIG.join(" ")}" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`));
   })(document.getElementById("rcStage"));
   lang = qs.get("lang") || store.get("bz2.lang") || "hr";
 
@@ -1300,76 +1312,97 @@ body.notes #notes { display: block; }
       raf = requestAnimationFrame(frame);
       return () => cancelAnimationFrame(raf);
     },
-    // 10 · one comet, reused: it travels the timeline at constant speed and takes the five contracts on their dates, leaving a red line.
-    // Before the sixth it stops; once the Guard is in (step 1) every further shot bursts on it.
+    // 10 · time runs along the ruler, fast. Before each of the five dates the attack comes in as the same small pattern (one category of
+    // bug); when it lands, that date's pin shoots up with what was lost there and the counter adds it up. Time stops at today (27 Nov) and
+    // the sixth date asks who is next. Step 1: the pattern's lime outline, the rule from the audit, waits on the sixth date, the audience's
+    // own contract; the same attack comes in, fits the outline, turns lime and stops; its pin goes up lime and nothing is lost.
     chain(s) {
       const stage = s.querySelector("#rcStage"), cv = stage.querySelector("canvas"), H = stage.offsetHeight || 700, DPR = 2;
-      const { X, XG, Y, RN } = RC, RED = "#e5383b", LIME = "#c5f82a";
+      const { P, Y, TODAY, SIX, END, SIG, X6 } = RC, dx = RC.x, DATES = P.map((p) => p[0]), SIDE = P.map((_, i) => (i % 2 ? -1 : 1));
+      const RED = "#e5383b", LIME = "#c5f82a", SPEED = 22, T0 = 0.5, DROP = 3.5, WAIT = 0.9, FALL = 0.32;   // SPEED, DROP in days; the rest in seconds
       cv.width = 1720 * DPR; cv.height = H * DPR;
       const ctx = cv.getContext("2d");
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      const nodes = [...stage.querySelectorAll(".rc-n.v")], labels = [...stage.querySelectorAll(".rc-t.v")];
-      let t = 0, last = performance.now(), raf = 0, hits = 0, comet = null, nextAt = 1.1, guardAt = -1, tagAt = -9, fx = [];
-      const sparks = (x, y, color, n, dir, spread = 2.4) => { for (let i = 0; i < n; i++) { const a = dir + (Math.random() - 0.5) * spread, v = 160 + Math.random() * 340; fx.push({ k: "s", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.4 + Math.random() * 0.4, color }); } };
-      const ring = (x, color, r0, r1, life, w) => fx.push({ k: "r", x, y: Y, color, r0, r1, t: 0, life, w });
-      const fall = (k) => { nodes[k].classList.add("hurt", "shake"); labels[k].classList.add("hit"); hits = k + 1; };
-      s._chain = { finish() { for (let k = hits; k < 5; k++) fall(k); comet = null; nextAt = t + 0.3; } };
-      nodes.forEach((n) => n.classList.remove("hurt", "shake"));
-      labels.forEach((l) => l.classList.remove("hit"));
+      const pins = [...stage.querySelectorAll(".rc-pin.v")], dots = [...stage.querySelectorAll(".rc-dot.v")], labels = [...stage.querySelectorAll(".rc-t.v")];
+      const six = [stage.querySelector(".rc-pin.six"), stage.querySelector(".rc-dot.six")], sixL = stage.querySelector(".rc-t.six");
+      const sum = stage.querySelector(".rc-sum"), sumEl = sum.querySelector("b");
+      const fmtSum = (usd) => (usd ? money(usd) : lang === "en" ? "$0" : "0 $");
+      let t = 0, last = performance.now(), raf = 0, day = -3, shown = 0, total = 0, counted = 0, guardAt = null, caughtAt = null, flash = [];   // null: not yet
+      const land = (k) => {   // the pattern lands on date k: stem, dot, label, and the money into the counter
+        [pins[k], dots[k], labels[k]].forEach((el) => el.classList.add("on"));
+        total += P[k][2];
+        flash[k] = t;
+        sum.classList.add("on");
+        sumEl.classList.remove("bump"); void sumEl.offsetWidth; sumEl.classList.add("bump");
+      };
+      s._chain = { finish() { while (shown < 5) land(shown++); flash = []; counted = total; sumEl.textContent = fmtSum(total); day = SIX; guardAt = caughtAt = t - 9; } };
+      [...pins, ...dots, ...labels, ...six, sixL, sum].forEach((el) => el.classList.remove("on", "hit", "safe"));
+      sumEl.textContent = fmtSum(0);
       function update(dt) {
         t += dt;
-        const guard = s.classList.contains("st1");
-        if (guard && guardAt < 0) { guardAt = t; ring(XG, LIME, 50, 520, 0.6, 5); }
-        if (!guard) guardAt = -1;
-        if (!comet && t >= nextAt) {
-          if (hits < 5) comet = { x: hits ? X[hits - 1] + RN : -80, to: X[hits] - RN, k: hits };
-          else if (guard) comet = { x: X[4] + RN, to: XG - 50, k: -1 };
+        const guard = s.classList.contains("st1"), goal = guard ? SIX : TODAY;
+        if (t >= T0 && day < goal) day = Math.min(goal, day + SPEED * dt);
+        if (!guard && day > TODAY) day = TODAY;
+        while (shown < 5 && day >= DATES[shown]) land(shown++);
+        const ask = day >= TODAY;   // the sixth date: a dashed pin and a question
+        six[0].classList.toggle("on", ask); six[1].classList.toggle("on", ask); sixL.classList.toggle("on", ask);
+        if (guard && guardAt === null) guardAt = t;
+        if (!guard) guardAt = caughtAt = null;
+        if (guard && caughtAt === null && t >= guardAt + WAIT + FALL) caughtAt = t;
+        const caught = caughtAt !== null;
+        six.forEach((el) => { el.classList.toggle("hit", caught); el.classList.toggle("safe", caught); });
+        sixL.classList.toggle("safe", caught);
+        if (counted !== total) {   // the counter runs up to the new total
+          counted = Math.abs(total - counted) < 500 ? total : counted + (total - counted) * Math.min(1, dt * 9);
+          sumEl.textContent = fmtSum(Math.round(counted / 100) * 100);
         }
-        if (comet) {
-          comet.x += 900 * dt;
-          if (comet.x >= comet.to) {
-            if (comet.k >= 0) { sparks(comet.to, Y, RED, 20, Math.PI); ring(X[comet.k], RED, RN, RN + 46, 0.5, 4); fall(comet.k); nextAt = t + 0.35; }
-            else {
-              sparks(comet.to, Y, RED, 16, Math.PI); sparks(comet.to, Y, LIME, 10, Math.PI, 3);
-              ring(XG, LIME, 48, 82, 0.45, 4);
-              if (t - tagAt > 0.6) { fx.push({ k: "t", x: XG, y: Y - 92, t: 0, life: 1 }); tagAt = t; }
-              nextAt = t + 1.25;
-            }
-            comet = null;
-          }
-        }
-        fx = fx.filter((f) => {
-          f.t += dt;
-          if (f.k === "s") { f.x += f.vx * dt; f.y += f.vy * dt; const d = Math.pow(0.012, dt); f.vx *= d; f.vy *= d; }
-          return f.t < f.life;
-        });
       }
+      // The pattern, centred on (x, y), k times its size; dashed for the outline the contract carries.
+      const sig = (x, y, color, k, a = 1, dash = false) => {
+        ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.scale(k, k);
+        ctx.beginPath(); SIG.forEach(([u, v], i) => (i ? ctx.lineTo(u, v) : ctx.moveTo(u, v)));
+        ctx.strokeStyle = color; ctx.lineWidth = 6 / k; ctx.lineCap = ctx.lineJoin = "round";
+        if (dash) ctx.setLineDash([8 / k, 7 / k]);
+        ctx.stroke(); ctx.restore();
+      };
+      // An attack coming in: the pattern falls from y0 to y1, faster as it goes, with two fading copies behind it.
+      const fall = (x, y0, y1, p) => [0.26, 0.13, 0].forEach((lag, i) => { const e = Math.max(0, p - lag) ** 2; sig(x, y0 + (y1 - y0) * e, RED, 1.3, [0.15, 0.35, 1][i]); });
+      // The ruler: a tick every half day, taller on whole days, taller still where a month starts, tallest on the five dates. Ticks time has
+      // passed are lit, the last few days behind it brightest; a date's tick gives way to its pin once reached.
+      const OLD = [93, 97, 104], NOW = [242, 243, 245];
+      const lit = (k) => `rgb(${OLD.map((c, i) => Math.round(c + (NOW[i] - c) * k)).join(",")})`;
       function draw() {
         ctx.clearRect(0, 0, 1720, H);
-        const reach = comet ? comet.x : hits ? X[hits - 1] : 0;   // the route the attack has taken so far
-        if (reach > 40) { ctx.strokeStyle = RED; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(40, Y); ctx.lineTo(reach, Y); ctx.stroke(); }
-        if (comet) { ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(comet.x, Y, 12, 0, 6.3); ctx.fill(); }
-        fx.forEach((f) => {
-          const q = f.t / f.life;
-          if (f.k === "s") {
-            ctx.globalAlpha = 1 - q; ctx.fillStyle = f.color;
-            ctx.beginPath(); ctx.arc(f.x, f.y, 4.4 * (1 - q * 0.6), 0, 6.3); ctx.fill();
-          } else if (f.k === "r") {
-            ctx.globalAlpha = (1 - q) * 0.9; ctx.strokeStyle = f.color; ctx.lineWidth = f.w;
-            ctx.beginPath(); ctx.arc(f.x, f.y, f.r0 + (f.r1 - f.r0) * (1 - Math.pow(1 - q, 3)), 0, 6.3); ctx.stroke();
-          } else {
-            const yy = f.y - q * 26;
-            ctx.globalAlpha = q < 0.12 ? q / 0.12 : q > 0.7 ? (1 - q) / 0.3 : 1;
-            ctx.font = '700 20px "JetBrains", monospace'; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            const w = ctx.measureText("REVERT").width + 32;
-            ctx.fillStyle = RED;
-            ctx.beginPath();
-            if (ctx.roundRect) ctx.roundRect(f.x - w / 2, yy - 22, w, 44, 10); else ctx.rect(f.x - w / 2, yy - 22, w, 44);
-            ctx.fill();
-            ctx.fillStyle = "#fff"; ctx.fillText("REVERT", f.x, yy + 1);
-          }
-          ctx.globalAlpha = 1;
+        const x0 = dx(0), xe = dx(END), xd = dx(Math.max(0, Math.min(day, END)));
+        ctx.fillStyle = "#24262b"; ctx.fillRect(x0, Y - 0.5, xe - x0, 1);
+        if (day > 0) { ctx.fillStyle = "#4a4e55"; ctx.fillRect(x0, Y - 0.5, xd - x0, 1); }
+        for (let h = 0; h <= END * 2; h++) {
+          const d = h / 2, x = dx(d), whole = h % 2 === 0, date = whole && DATES.includes(d), month = whole && (d === 0 || d === 31);
+          if (date && d <= day) continue;
+          const len = date ? 30 : month ? 18 : whole ? 10 : 5, w = date ? 3 : 2;
+          ctx.fillStyle = d <= day ? lit(Math.max(0, 1 - (day - d) / 6)) : date ? "#6b7078" : d > TODAY ? "#1d1f23" : "#2e3036";
+          ctx.fillRect(x - w / 2, Y - len, w, len * 2);
+        }
+        // the five: the pattern comes in from the side its pin will take, lands just off the ruler, flares and is gone
+        DATES.forEach((d, k) => {
+          const x = dx(d), y1 = Y + SIDE[k] * 44, p = (day - (d - DROP)) / DROP;
+          if (p > 0 && p < 1) fall(x, Y + SIDE[k] * 290, y1, p);
+          const q = flash[k] === undefined ? 1 : (t - flash[k]) / 0.3;
+          if (q < 1) sig(x, y1, RED, 1.3 + q * 0.8, 1 - q);
         });
+        // the sixth, on the click: the outline waits, the same attack falls into it and is caught
+        if (guardAt !== null) {
+          const y1 = Y - 44;
+          if (caughtAt === null) {
+            sig(X6, y1, LIME, 1.3, Math.min(1, (t - guardAt) / 0.3), true);
+            const p = (t - guardAt - WAIT) / FALL;
+            if (p > 0) fall(X6, Y - 250, y1, Math.min(1, p));
+          } else {
+            sig(X6, y1, LIME, 1.3);
+            const q = (t - caughtAt) / 0.45;
+            if (q < 1) { ctx.globalAlpha = (1 - q) * 0.8; ctx.strokeStyle = LIME; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(X6, y1, 44 + q * 46, 0, 6.3); ctx.stroke(); ctx.globalAlpha = 1; }
+          }
+        }
       }
       function frame(now) {
         let acc = Math.min(0.5, (now - last) / 1000);

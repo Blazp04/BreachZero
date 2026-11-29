@@ -121,12 +121,12 @@ what was a mock or a test helper.
 
 ### 3. In the web app
 
-The drill needs no setup: start the API and the web app, open **Firewall** in the sidebar and press
-**Run the drill**. The page replays it step by step, with the open twin and the guarded twin side
+The drill needs no setup: start the API and the web app, open **Protection** in the sidebar and pick
+**Run a drill → Firewall drill**. The page replays it step by step, with the open twin and the guarded twin side
 by side.
 
-For the live panel (guards, caps in use, pending holds, the three services) the app has to be
-attached to a chain:
+For the guarded contracts (what the three services decided, each guard's caps in use, scopes and
+pending holds, and the service switches) the app has to be attached to a chain:
 
 ```bash
 .venv/bin/breachzero firewall dev-chain            # private chain on :8556, writes a manifest,

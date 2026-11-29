@@ -1494,6 +1494,361 @@
       "response": [
         { "name": "block_time", "type": "number", "required": true }
       ]
+    },
+    {
+      "id": "GET /api/firewall/status",
+      "method": "GET",
+      "path": "/api/firewall/status",
+      "summary": "State of the firewall: built artifacts, Anvil, the attached live deployment, its services, the protection layers and drill availability.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "response": [
+        { "name": "artifacts_built", "type": "boolean", "required": true },
+        { "name": "anvil", "type": "boolean", "required": true, "description": "Whether Anvil is available" },
+        { "name": "attached", "type": "boolean", "required": true },
+        { "name": "attaching", "type": "boolean", "required": true },
+        { "name": "reason", "type": "string | null", "required": true },
+        { "name": "manifest", "type": "string | null", "required": true },
+        { "name": "manifest_env", "type": "string | null", "required": true },
+        { "name": "deployment", "type": "FirewallDeployment | null", "required": true },
+        { "name": "services", "type": "{ screener: ServiceStatus; verdicts: ServiceStatus; guardian: ServiceStatus }", "required": true },
+        { "name": "layers", "type": "{ layer: string; name: string; where: string; fails: string }[]", "required": true },
+        { "name": "drill", "type": "{ available: boolean; running: string | null; reason: string | null }", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/firewall/drill",
+      "method": "POST",
+      "path": "/api/firewall/drill",
+      "summary": "Starts a firewall drill on its own throwaway chain; 409 while a drill runs, 503 when Anvil or the artifacts are missing.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "response": [
+        { "name": "id", "type": "string", "required": true, "description": "Session id, firewall-drill-<stamp>" }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/sessions",
+      "method": "GET",
+      "path": "/api/firewall/sessions",
+      "summary": "Lists firewall drill sessions, newest first.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "response": [
+        { "name": "(array)", "type": "FirewallSession[]", "required": true, "description": "{id, kind, title, status, started_at, finished_at, error, chain_id, sandbox, contracts, ok, stopped, steps_total, steps_passed, has_events}" }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/sessions/:sid",
+      "method": "GET",
+      "path": "/api/firewall/sessions/:sid",
+      "summary": "One drill session: its summary row, start info and step results; 404 when unknown.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "params": [
+          { "name": "sid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "summary", "type": "FirewallSession", "required": true },
+        { "name": "info", "type": "object | null", "required": true, "description": "firewall.started event payload" },
+        { "name": "result", "type": "{ ok: boolean; stopped: boolean; steps: object[]; summary: object | null }", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/sessions/:sid/events",
+      "method": "GET",
+      "path": "/api/firewall/sessions/:sid/events",
+      "summary": "All recorded events of a drill session and whether its log is closed.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "params": [
+          { "name": "sid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "events", "type": "{ seq: number; t: string; type: string }[]", "required": true, "description": "Plus each event's payload fields" },
+        { "name": "closed", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/sessions/:sid/stream",
+      "method": "GET",
+      "path": "/api/firewall/sessions/:sid/stream",
+      "summary": "Server-Sent Events stream of a drill session's events, ending with an `end` event.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "params": [
+          { "name": "sid", "type": "string", "required": true }
+        ],
+        "query": [
+          { "name": "after", "type": "number", "required": false, "description": "Last seen event seq; default -1" }
+        ]
+      }
+    },
+    {
+      "id": "POST /api/firewall/sessions/:sid/stop",
+      "method": "POST",
+      "path": "/api/firewall/sessions/:sid/stop",
+      "summary": "Stops a running drill session; 404 when it is not running.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "params": [
+          { "name": "sid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "ok", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/live",
+      "method": "GET",
+      "path": "/api/firewall/live",
+      "summary": "State of the attached live deployment and every guard; 503 when not attached or the chain cannot be read.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "response": [
+        { "name": "attached", "type": "boolean", "required": true },
+        { "name": "deployment", "type": "FirewallDeployment", "required": true },
+        { "name": "block", "type": "number", "required": true },
+        { "name": "now", "type": "number", "required": true, "description": "Block timestamp" },
+        { "name": "guards", "type": "GuardState[]", "required": true },
+        { "name": "services", "type": "{ screener: ServiceStatus; verdicts: ServiceStatus; guardian: ServiceStatus }", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/firewall/live/services",
+      "method": "POST",
+      "path": "/api/firewall/live/services",
+      "summary": "Switches the screener, verdict service and guardian of the live deployment on or off; 400 when none is named.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "body": [
+          { "name": "screener", "type": "boolean | null", "required": false },
+          { "name": "verdicts", "type": "boolean | null", "required": false },
+          { "name": "guardian", "type": "boolean | null", "required": false },
+          { "name": "all", "type": "boolean | null", "required": false, "description": "Applies to every service not named" }
+        ]
+      },
+      "response": [
+        { "name": "services", "type": "{ screener: ServiceStatus; verdicts: ServiceStatus; guardian: ServiceStatus }", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/firewall/live/attach",
+      "method": "POST",
+      "path": "/api/firewall/live/attach",
+      "summary": "Re-reads the deployment manifest named by BREACHZERO_FIREWALL_DEPLOYMENT, attaches again and returns the firewall status.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "response": [
+        { "name": "(status)", "type": "FirewallStatus", "required": true, "description": "Same payload as GET /api/firewall/status" }
+      ]
+    },
+    {
+      "id": "POST /api/firewall/attest",
+      "method": "POST",
+      "path": "/api/firewall/attest",
+      "summary": "Asks the screener to attest a guarded call and returns its decision JSON; open without an operator session, 400 bad input, 503 not attached or screener off.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "body": [
+          { "name": "guard", "type": "string", "required": true, "description": "Guard address" },
+          { "name": "from", "type": "string", "required": true, "description": "msg.sender of the guarded call" },
+          { "name": "data", "type": "string", "required": true, "description": "Call data as the guard receives it" },
+          { "name": "value", "type": "string | number", "required": false, "description": "Wei; default 0" },
+          { "name": "user", "type": "string", "required": false, "description": "User address appended for a routed call" }
+        ]
+      }
+    },
+    {
+      "id": "GET /api/firewall/ccip/:sender/:data.json",
+      "method": "GET",
+      "path": "/api/firewall/ccip/:sender/:data.json",
+      "summary": "EIP-3668 (CCIP Read) gateway for AttestationLookup, answered by the same screener as attest.",
+      "tag": "firewall",
+      "file": "src/breachzero/firewall/ccip.py",
+      "request": {
+        "params": [
+          { "name": "sender", "type": "string", "required": true, "description": "Lookup contract address" },
+          { "name": "data", "type": "string", "required": true, "description": "ABI-encoded attest(chainId, guard, account, data, value) call" }
+        ]
+      },
+      "response": [
+        { "name": "data", "type": "string", "required": true, "description": "0x + abi.encode(attestation, signatures)" }
+      ]
+    },
+    {
+      "id": "POST /api/firewall/ccip",
+      "method": "POST",
+      "path": "/api/firewall/ccip",
+      "summary": "EIP-3668 (CCIP Read) gateway, POST form of the same lookup.",
+      "tag": "firewall",
+      "file": "src/breachzero/firewall/ccip.py",
+      "request": {
+        "body": [
+          { "name": "sender", "type": "string", "required": true, "description": "Lookup contract address" },
+          { "name": "data", "type": "string", "required": true, "description": "ABI-encoded attest(...) call" }
+        ]
+      },
+      "response": [
+        { "name": "data", "type": "string", "required": true, "description": "0x + abi.encode(attestation, signatures)" }
+      ]
+    },
+    {
+      "id": "OPTIONS /api/firewall/ccip",
+      "method": "OPTIONS",
+      "path": "/api/firewall/ccip",
+      "summary": "CORS preflight for the CCIP gateway; 204.",
+      "tag": "firewall",
+      "file": "src/breachzero/firewall/ccip.py"
+    },
+    {
+      "id": "OPTIONS /api/firewall/ccip/:sender/:data.json",
+      "method": "OPTIONS",
+      "path": "/api/firewall/ccip/:sender/:data.json",
+      "summary": "CORS preflight for the CCIP GET gateway; 204.",
+      "tag": "firewall",
+      "file": "src/breachzero/firewall/ccip.py",
+      "request": {
+        "params": [
+          { "name": "sender", "type": "string", "required": true },
+          { "name": "data", "type": "string", "required": true }
+        ]
+      }
+    },
+    {
+      "id": "POST /api/firewall/replay-history",
+      "method": "POST",
+      "path": "/api/firewall/replay-history",
+      "summary": "Replays the sandbox deployment's OpenVault history against GuardedVault and returns the replay report; 409 when busy, 503 not attached.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "body": [
+          { "name": "to_block", "type": "number", "required": false },
+          { "name": "screen", "type": "boolean", "required": false, "description": "Default false" },
+          { "name": "placement", "type": "\"auto\" | \"relocated\"", "required": false, "description": "Default auto" }
+        ]
+      }
+    },
+    {
+      "id": "GET /api/runs/:run_id/guard/phylax",
+      "method": "GET",
+      "path": "/api/runs/:run_id/guard/phylax",
+      "summary": "Exports an audit run's guard spec as Phylax Credible Layer assertions and writes them into the run's guard/phylax/ folder.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "params": [
+          { "name": "run_id", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "run_id", "type": "string", "required": true },
+        { "name": "filename", "type": "string", "required": true },
+        { "name": "solidity", "type": "string", "required": true },
+        { "name": "manifest", "type": "object", "required": true },
+        { "name": "counts", "type": "{ exported: number; not_exported: number; not_validated: number }", "required": true },
+        { "name": "files", "type": "{ solidity: string; manifest: string } | null", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/decisions",
+      "method": "GET",
+      "path": "/api/firewall/decisions",
+      "summary": "The screener's recent decisions, newest first.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "query": [
+          { "name": "limit", "type": "number", "required": false, "description": "1 to 500; default 50" }
+        ]
+      },
+      "response": [
+        { "name": "enabled", "type": "boolean", "required": true },
+        { "name": "available", "type": "boolean", "required": true },
+        { "name": "counts", "type": "{ approve: number; decline: number }", "required": true },
+        { "name": "decisions", "type": "object[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/holds",
+      "method": "GET",
+      "path": "/api/firewall/holds",
+      "summary": "Pending holds of the live deployment and the verdict service's verdicts.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "query": [
+          { "name": "limit", "type": "number", "required": false, "description": "1 to 500; default 50" }
+        ]
+      },
+      "response": [
+        { "name": "enabled", "type": "boolean", "required": true },
+        { "name": "available", "type": "boolean", "required": true },
+        { "name": "mode", "type": "string", "required": true },
+        { "name": "pending", "type": "Hold[]", "required": true },
+        { "name": "verdicts", "type": "object[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/pauses",
+      "method": "GET",
+      "path": "/api/firewall/pauses",
+      "summary": "The guardian's pause state per scope, its recent actions and what it watches.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "query": [
+          { "name": "limit", "type": "number", "required": false, "description": "1 to 500; default 50" }
+        ]
+      },
+      "response": [
+        { "name": "enabled", "type": "boolean", "required": true },
+        { "name": "available", "type": "boolean", "required": true },
+        { "name": "mode", "type": "string", "required": true },
+        { "name": "state", "type": "object[]", "required": true, "description": "Scope states" },
+        { "name": "actions", "type": "object[]", "required": true, "description": "Guardian decisions" },
+        { "name": "watched", "type": "object[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/firewall/guards/:address",
+      "method": "GET",
+      "path": "/api/firewall/guards/:address",
+      "summary": "On-chain state of one guard of the deployment: config, roles, caps, scopes and recent holds; 400 not an address, 404 not a guard.",
+      "tag": "firewall",
+      "file": "src/breachzero/server/firewall.py",
+      "request": {
+        "params": [
+          { "name": "address", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "address", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": true },
+        { "name": "kind", "type": "string", "required": true },
+        { "name": "version", "type": "string", "required": true },
+        { "name": "block", "type": "number", "required": true },
+        { "name": "now", "type": "number", "required": true },
+        { "name": "config", "type": "Record<string, string | number | boolean>", "required": true },
+        { "name": "config_delay", "type": "number", "required": true },
+        { "name": "pending_config", "type": "{ hash: string; eta: number } | null", "required": true },
+        { "name": "roles", "type": "{ governance: string; verdictSigner: string; guardian: string; attesters: string[]; attesterQuorum: number }", "required": true },
+        { "name": "role_names", "type": "Record<string, string>", "required": true },
+        { "name": "guarded_assets_wei", "type": "string", "required": true },
+        { "name": "caps", "type": "{ tx: Cap; block: Cap; window: Cap }", "required": true, "description": "Cap = {used_wei, cap_wei, resets_at}" },
+        { "name": "scopes", "type": "{ name: string; paused: boolean; paused_until: number; pause_available_at: number; cooling_down: boolean }[]", "required": true },
+        { "name": "holds", "type": "{ count: number; pending_total_wei: string; items: Hold[] }", "required": true }
+      ]
     }
   ]
 }

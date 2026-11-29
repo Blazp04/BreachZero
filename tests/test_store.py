@@ -133,3 +133,44 @@ def test_runs_and_sessions_on_disk_are_imported(store, tmp_path):
     assert s["alerts"]["critical"] == 1 and s["contracts"][0]["address"] == "0xabc"
     assert monitors.detail(s["id"])["alerts"][0]["id"] == "a1"
     assert audits.log_for("not-a-run-id") is None and monitors.detail("monitor-x-1") is None
+
+
+def test_demo_mode_splits_runs_and_sessions(store, tmp_path):
+    """Demo mode on shows the demo's records, off shows production's; no mode shows all (server/mode.py)."""
+    store.put_run(meta("20261125-100000-aaaaaa", target="CommunityVault.sol", sample="community-vault", mode="scripted",
+                       demo=True))
+    store.put_run(meta("20261125-100001-bbbbbb", target="Vault.sol", demo=True))           # uploaded in demo mode
+    store.put_run(meta("20261125-100002-cccccc", target="CommunityVault.sol", demo=False))  # uploaded in production
+    store.put_run(meta("20261125-100003-dddddd", target="YieldPool.sol"))   # before the switch, an example contract
+    store.put_run(meta("20261125-100004-eeeeee", target="Registry.sol"))    # before the switch, anything else
+    audits = AuditManager(tmp_path / "runs", store=store)
+    ids = lambda rows: sorted(r["run_id"][-6:] for r in rows)  # noqa: E731
+    assert ids(audits.list(True)) == ["aaaaaa", "bbbbbb", "dddddd"]
+    assert ids(audits.list(False)) == ["cccccc", "eeeeee"]
+    assert len(audits.list()) == 5 and store.run("20261125-100002-cccccc")["meta"]["demo"] is False
+
+    base = {"status": "finished", "started_at": "2026-11-25T10:00:00+00:00", "finished_at": None, "error": None}
+    store.put_session({**base, "id": "monitor-drill-20261125-100000", "kind": "drill", "sandbox": True})
+    store.put_session({**base, "id": "monitor-watch-20261125-100001", "kind": "watch", "sandbox": True})
+    store.put_session({**base, "id": "monitor-watch-20261125-100002", "kind": "watch", "sandbox": True, "demo": False})
+    store.put_session({**base, "id": "monitor-watch-20261125-100003", "kind": "watch", "sandbox": False})
+    monitors = MonitorManager(tmp_path / "runs", store=store)
+    sids = lambda rows: sorted(s["id"][-6:] for s in rows)  # noqa: E731
+    assert sids(monitors.list(True)) == ["100000", "100001"]
+    assert sids(monitors.list(False)) == ["100002", "100003"]
+
+
+def test_the_demo_column_is_added_to_an_older_database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as c:  # audit_runs as it was before Demo mode
+        c.execute("CREATE TABLE audit_runs(run_id TEXT PRIMARY KEY, target TEXT, mode TEXT, depth TEXT, sample TEXT, "
+                  "status TEXT NOT NULL, started_at TEXT, finished_at TEXT, accepted INTEGER, error TEXT, "
+                  "digest TEXT, report TEXT, tool_findings TEXT, inputs TEXT)")
+        c.execute("INSERT INTO audit_runs(run_id, target, status) VALUES ('20261120-080000-a1a1a1', 'A.sol', 'finished')")
+    s = Store(path=path)
+    s.init()
+    assert s.runs()[0]["demo"] is None
+    s.put_run(meta("20261125-100000-abcdef", demo=True))
+    assert s.run("20261125-100000-abcdef")["meta"]["demo"] is True

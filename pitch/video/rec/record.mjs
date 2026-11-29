@@ -11,6 +11,8 @@ import { launch } from './cdp.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const APP = process.env.APP_URL ?? 'http://127.0.0.1:8787'
+// The clips show the demo (sample contracts, the scripted run, the drill): every page opens in Demo mode.
+const at = (path) => APP + path + (path.includes('?') ? '&' : '?') + 'demo=on'
 const RUN_ID = process.env.RUN_ID ?? '20261123-165807-decdb8'
 const DRILL_ID = process.env.DRILL_ID ?? 'monitor-drill-20261123-182106'
 const OUT = join(here, '../public/app')
@@ -84,14 +86,14 @@ for (const seg of segments) {
   if (seg === 'splash') {
     // The real start-up splash, for reference (the edit rebuilds it frame-accurately in Remotion).
     await record('splash', async (b) => { await b.goto('about:blank') }, async ({ b }) => {
-      await b.goto(APP + '/?intro')
+      await b.goto(at('/?intro'))
       await b.sleep(4600)
     })
   }
 
   if (seg === 'overview') {
     await record('overview', async (b) => {
-      await b.goto(APP + '/')
+      await b.goto(at('/'))
       await b.until(has('Contracts'), 20000)
       await b.sleep(1500)
       await b.move(1180, 640, 10)
@@ -109,7 +111,7 @@ for (const seg of segments) {
 
   if (seg === 'newaudit') {
     await record('newaudit', async (b) => {
-      await b.goto(APP + '/audits/new')
+      await b.goto(at('/audits/new'))
       await b.until(has('Deliberately vulnerable demo contract'), 20000)
       await b.sleep(800)
       await b.move(900, 700, 10)
@@ -131,7 +133,7 @@ for (const seg of segments) {
 
   if (seg === 'run') {
     await record('run', async (b) => {
-      await b.goto(APP + `/audits/${RUN_ID}`)
+      await b.goto(at(`/audits/${RUN_ID}`))
       await b.until(`[...document.querySelectorAll('button')].some((e) => e.textContent.includes('Replay'))`, 20000)
       await b.sleep(1200)
       await b.move(1100, 160, 10)
@@ -161,7 +163,7 @@ for (const seg of segments) {
 
   if (seg === 'monitor') {
     await record('monitor', async (b) => {
-      await b.goto(APP + `/monitoring/${DRILL_ID}`)
+      await b.goto(at(`/monitoring/${DRILL_ID}`))
       await b.until(`[...document.querySelectorAll('button')].some((e) => e.textContent.includes('Replay'))`, 20000)
       await b.sleep(1200)
       await b.move(1000, 200, 10)

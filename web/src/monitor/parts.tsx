@@ -5,6 +5,7 @@
 import { motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pill, SeverityTag, cx } from "../components/ui";
+import { LevelTag, type Level } from "../protection/parts";
 import { plural, sevColor, shortAddr } from "../lib/format";
 import { detectorLabel, offset, type Moment, type MonView, type TimedAlert } from "./model";
 import { AlertBody, DISPLAY, Meta, RiskBadge, StatusPill } from "./shared";
@@ -45,11 +46,13 @@ export function useWalk(list: TimedAlert[]) {
 }
 
 /* ------------------------------------------------------------------ identity */
-export function Identity({ v }: { v: MonView }) {
+/** `level`: guarded when the watched contract is also a guard of the attached deployment. */
+export function Identity({ v, level = "watched" }: { v: MonView; level?: Level }) {
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-2.5">
         <h2 className={cx(DISPLAY, "truncate text-[22px] leading-7")}>{v.contractName}</h2>
+        <LevelTag level={level} />
         <StatusPill v={v} />
         {v.summary.sandbox && <Pill>Sandbox</Pill>}
       </div>
@@ -141,7 +144,7 @@ export function Detail({ a, v }: { a: TimedAlert | null; v: MonView }) {
       {a && (
         <motion.div key={a.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="max-w-[860px] px-8 py-7">
           <AlertHead a={a} v={v} />
-          <AlertBody alert={a} sandbox={v.summary.sandbox} />
+          <AlertBody alert={a} sandbox={v.summary.sandbox} drill={v.summary.kind === "drill"} />
         </motion.div>
       )}
     </section>

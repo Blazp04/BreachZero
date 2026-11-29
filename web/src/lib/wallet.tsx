@@ -15,6 +15,7 @@
 import { Component, Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Abi } from "viem";
 import { api } from "./api";
+import { useDemoMode } from "./mode";
 import { errorText, type AuthMe, type ChainConfig, type MarketConfig, type TokenInfo, type TypedDataPayload } from "./market";
 
 const Runtime = lazy(() => import("./walletRuntime"));
@@ -39,6 +40,8 @@ function useMarketLoader(): MarketState {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  // The fixtures in the configuration are the demo's: fetch it again when Demo mode flips.
+  const { demo } = useDemoMode();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,7 +63,7 @@ function useMarketLoader(): MarketState {
     return () => {
       alive.current = false;
     };
-  }, [load]);
+  }, [load, demo]);
 
   return useMemo(() => ({ config, chain: config?.chain ?? null, loading, error, reload: load }), [config, loading, error, load]);
 }

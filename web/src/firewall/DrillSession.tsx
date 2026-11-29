@@ -15,6 +15,7 @@ import { TILE } from "./parts";
 import { ActTrack, Story } from "./Story";
 import type { DrillSession as SessionRow } from "./types";
 import { useDrillFeed, type DrillFeed } from "./useDrillFeed";
+import { PROTECTION } from "../protection/paths";
 
 type Tab = "story" | "results";
 
@@ -103,7 +104,7 @@ export function DrillSession({ id }: { id: string }) {
       <div className="mb-3.5 flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-[280px]">
           <div className="flex items-center gap-3">
-            <Link to="/firewall" aria-label="Back to the firewall" title="Back to the firewall" className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-2 transition-colors hover:border-ink hover:text-ink">
+            <Link to={PROTECTION} aria-label="Back to Protection" title="Back to Protection" className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-2 transition-colors hover:border-ink hover:text-ink">
               <ArrowLeft size={16} />
             </Link>
             <h1 className="truncate text-[26px] leading-8 font-bold tracking-[-0.03em]">{row?.title ?? "Firewall drill"}</h1>
@@ -134,10 +135,10 @@ export function DrillSession({ id }: { id: string }) {
       {playback === "loading" ? (
         <Skeleton className="h-[420px] rounded-(--radius-card)" />
       ) : !feed.hasEvents && playback === "still" ? (
-        <Card><Empty title="Nothing was recorded for this drill">It ended before its first event. Start a new one from the firewall page.</Empty></Card>
+        <Card><Empty title="Nothing was recorded for this drill">It ended before its first event. Start a new one from Protection.</Empty></Card>
       ) : !moving && s.steps.length === 0 ? (
         // Ended before its first step: the notes above say why, and there is no story to show.
-        !s.error && !interrupted ? <Card><Empty title="This drill ended before its first step">Start a new one from the firewall page.</Empty></Card> : null
+        !s.error && !interrupted ? <Card><Empty title="This drill ended before its first step">Start a new one from Protection.</Empty></Card> : null
       ) : tab === "results" && finished ? (
         <div className="scroll-thin fit:-mr-3 fit:min-h-0 fit:flex-1 fit:overflow-y-auto fit:pr-3">
           <Finale s={s} elapsed={feed.elapsed} onOpenStep={pick} />
@@ -184,8 +185,8 @@ const Dot = () => <span className="text-faint">·</span>;
 
 function BackLink() {
   return (
-    <Link to="/firewall" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-      <ArrowLeft size={14} /> Firewall
+    <Link to={PROTECTION} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
+      <ArrowLeft size={14} /> Protection
     </Link>
   );
 }

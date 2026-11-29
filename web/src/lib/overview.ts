@@ -1,6 +1,7 @@
 /** What the dashboard knows about the workspace, worked out from the audits and monitoring sessions. */
 import { useApi, type Alert, type MonitorSession, type RunSummary, type Severity } from "./api";
 import { SEVERITIES, between, modeLabel, plural, relTime } from "./format";
+import { monitorPath } from "../protection/paths";
 
 /** Acceptance criteria in the order the harness scores them, with a short column name. */
 export const CRITERIA: [string, string][] = [
@@ -156,7 +157,7 @@ function buildActivity(runs: RunSummary[], session: MonitorSession | undefined, 
   if (session) {
     const at = session.finished_at ?? session.started_at;
     const t = Date.parse(at ?? "") || 0;
-    const to = `/monitoring/${session.id}`;
+    const to = monitorPath(session.id);
     items.push({ key: session.id, t: t + 1, kind: "monitor", tone: null, tag: "MON", title: `${session.title} ${session.status === "running" ? "is running" : "finished"}`, sub: `${plural(session.alerts_total, "alert")}, ${session.alerts.critical} critical`, at, to });
     for (const a of alerts.filter((x) => x.severity === "critical").slice(-3))
       items.push({ key: a.id, t: Date.parse(a.created_at) || t, kind: "alert", tone: "bad", tag: "ALERT", title: a.title, sub: `${session.contracts[0]?.name || "Watched contract"} · block ${a.block_number ?? "?"} · risk ${a.risk_score}`, at: a.created_at, to });

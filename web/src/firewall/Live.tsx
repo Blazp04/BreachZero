@@ -1,23 +1,25 @@
 /**
- * The deployment the app is attached to, as the chain has it right now: each guard's limits and
- * how much of them is in use, paused scopes, pending holds, and what the three services have
- * decided lately. The switches turn a service off, which is how the demo shows that the
- * contract keeps working without BreachZero. Times left are chain time, read from the latest block.
+ * The pieces of an attached deployment, as the chain has it right now: one guard's limits and how
+ * much of them is in use, its scopes and pending holds, and the switches of the three services.
+ * The switches turn a service off, which is how the demo shows that the contract keeps working
+ * without BreachZero. Times left are chain time, read from the latest block. The Protection pages
+ * (`protection/`) put these together; what the services decided is told in `protection/GuardStory.tsx`.
  */
-import { Eye, Gavel, Pause, ScanSearch } from "lucide-react";
+import { Gavel, Pause, ScanSearch } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Button, Card, ErrorNote, Pill, Skeleton, cx } from "../components/ui";
-import { api, useApi } from "../lib/api";
-import { relTime, shortAddr, titleCase } from "../lib/format";
-import { bps, codeText, errorTitle, eth, ethExact, share, span, wei } from "./format";
-import { DISPLAY, Meter, Micro, Switch, TILE, Tick, Who } from "./parts";
-import type { CapUsage, Decision, DecisionsState, FirewallStatus, GuardState, GuardianAction, Hold, HoldsState, LiveState, PausesState, ServiceName, ServiceState } from "./types";
-
-const ago = (t: number) => relTime(new Date(t * 1000).toISOString());
+import { Button, Card, ErrorNote, Pill, cx } from "../components/ui";
+import { api } from "../lib/api";
+import { shortAddr } from "../lib/format";
+import { useDemoMode } from "../lib/mode";
+import { bps, eth, ethExact, share, span, wei } from "./format";
+import { DISPLAY, Meter, Micro, Switch, TILE, Who } from "./parts";
+import type { CapUsage, FirewallStatus, GuardState, Hold, LiveState, ServiceName, ServiceState } from "./types";
 
 /* ------------------------------------------------------------------ not attached */
 export function NotAttached({ status, onRetry }: { status: FirewallStatus; onRetry: () => void }) {
   const [busy, setBusy] = useState(false);
+  // The development chain is the demo's. In production the deployment is the protocol's own, on a live chain.
+  const { demo } = useDemoMode();
   async function retry() {
     setBusy(true);
     try {
@@ -38,7 +40,9 @@ export function NotAttached({ status, onRetry }: { status: FirewallStatus; onRet
             {status.attaching ? <Pill tone="live" pulse>Attaching</Pill> : <Pill>Optional</Pill>}
           </div>
           <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted">
-            The drill does not need one: every drill starts its own chain. Attach a deployment to watch guards on a chain that keeps running, with their limits, holds and pauses, and to switch the services off and on yourself.
+            {demo
+              ? "The drill does not need one: every drill starts its own chain. Attach a deployment to watch guards on a chain that keeps running, with their limits, holds and pauses, and to switch the services off and on yourself."
+              : "Attach the deployment of a guarded contract on a live chain to see what the screener, the verdict service and the guardian decide for it, with the guard's limits, holds and pauses."}
           </p>
           {status.reason && !status.attaching && <p className="mt-2 text-[12.5px] text-ink-2 wrap-anywhere"><span className="font-semibold">Right now:</span> {status.reason}</p>}
         </div>
@@ -47,8 +51,14 @@ export function NotAttached({ status, onRetry }: { status: FirewallStatus; onRet
       <ol className="mt-4 space-y-2 border-t border-line pt-4 text-[13px] text-ink-2">
         <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-mono text-[11.5px] text-faint">1</span>
-          <span>Start a private demo chain. It prints where it wrote its manifest.</span>
-          <code className="rounded-[6px] bg-ink px-2 py-0.5 font-mono text-[11.5px] text-on-ink">breachzero firewall dev-chain</code>
+          {demo ? (
+            <>
+              <span>Start a private demo chain. It prints where it wrote its manifest.</span>
+              <code className="rounded-[6px] bg-ink px-2 py-0.5 font-mono text-[11.5px] text-on-ink">breachzero firewall dev-chain</code>
+            </>
+          ) : (
+            <span>Write the deployment's manifest: its chain, RPC endpoint, roles and the address of each guard.</span>
+          )}
         </li>
         <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-mono text-[11.5px] text-faint">2</span>
@@ -86,7 +96,7 @@ function counts(name: ServiceName, st: ServiceState): string | null {
   return null;
 }
 
-function ServiceSwitches({ live, onChanged }: { live: LiveState; onChanged: () => void }) {
+export function ServiceSwitches({ live, onChanged }: { live: LiveState; onChanged: () => void }) {
   const [busy, setBusy] = useState<ServiceName | null>(null);
   const [error, setError] = useState<string | null>(null);
   const attest = eth(live.guards[0]?.config.attestThreshold as string | undefined);
@@ -163,7 +173,7 @@ function CapRow({ label, hint, cap }: { label: string; hint: string; cap: CapUsa
   );
 }
 
-const VERDICT_WORD: Record<string, string> = { approve: "approved", cancel: "cancelled", leave: "left alone" };
+export const VERDICT_WORD: Record<string, string> = { approve: "approved", cancel: "cancelled", leave: "left alone" };
 
 function HoldRow({ h, nameOf }: { h: Hold; nameOf: (a: string) => string | null }) {
   return (
@@ -180,15 +190,22 @@ function HoldRow({ h, nameOf }: { h: Hold; nameOf: (a: string) => string | null 
   );
 }
 
-function GuardCard({ g, now, block, pending, nameOf }: { g: GuardState; now: number; block: number; pending: Hold[]; nameOf: (a: string) => string | null }) {
+/** One guard as the chain has it. `showName` off when the page around it already names the guard. */
+export function GuardCard({ g, now, block, pending, nameOf, showName = true }: { g: GuardState; now: number; block: number; pending: Hold[]; nameOf: (a: string) => string | null; showName?: boolean }) {
   const c = g.config;
   const num = (k: string) => Number(c[k] ?? 0);
   return (
     <section className={cx(TILE, "px-6 py-5")}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 items-baseline gap-2.5">
-          <h3 className={cx(DISPLAY, "truncate text-[20px] tracking-[-0.02em]")}>{g.name}</h3>
-          <span className="font-mono text-[11.5px] text-muted" title={g.address}>{shortAddr(g.address, 8, 6)}</span>
+          {showName ? (
+            <>
+              <h3 className={cx(DISPLAY, "truncate text-[20px] tracking-[-0.02em]")}>{g.name}</h3>
+              <span className="font-mono text-[11.5px] text-muted" title={g.address}>{shortAddr(g.address, 8, 6)}</span>
+            </>
+          ) : (
+            <h3 className="text-[14px] font-semibold">The guard, right now</h3>
+          )}
           {c.enabled === false && <Pill tone="bad">Guard disabled</Pill>}
         </div>
         <div className="text-[12.5px] text-muted">
@@ -248,60 +265,9 @@ function Limit({ label, value, hint }: { label: string; value: string; hint: str
   );
 }
 
-/* ------------------------------------------------------------------ recent activity */
-function DecisionRow({ d, nameOf }: { d: Decision; nameOf: (a: string) => string | null }) {
-  const revert = d.simulation?.revert;
-  return (
-    <li className="border-t border-line py-2 first:border-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px]">
-        <Tick ok={d.decision === "approve"} yes="Approved" no={d.route === "hold" ? "Declined: use a hold" : "Declined"} />
-        <code className="font-mono text-[12px]">{d.function ?? d.selector}</code>
-        <span className="text-muted">for <Who name={nameOf(d.account)} address={d.account} className="text-ink-2" /></span>
-        <span className="ml-auto font-mono text-[11.5px] whitespace-nowrap text-muted tabular-nums">{d.latency_ms} ms · {ago(d.t)}</span>
-      </div>
-      {(d.reasons.length > 0 || revert) && (
-        <div className="mt-0.5 truncate text-[11.5px] text-muted" title={d.reasons.map((r) => `${codeText(r.code)}: ${r.detail}`).join("\n")}>
-          {revert && <>simulation reverted with <span className="font-mono text-ink-2">{errorTitle(revert)}</span>{d.reasons.length > 0 && " · "}</>}
-          {d.reasons.filter((r) => r.code !== "simulation_reverted").map((r) => codeText(r.code)).join(", ")}
-        </div>
-      )}
-    </li>
-  );
-}
-
-function ActionRow({ a }: { a: GuardianAction }) {
-  const paused = a.action === "pause";
-  return (
-    <li className="border-t border-line py-2 first:border-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px]">
-        <span className={cx("inline-flex items-center gap-1.5 font-semibold whitespace-nowrap", paused ? "text-ink" : "text-muted")}>
-          {paused ? <Pause size={12} fill="currentColor" /> : <Eye size={13} />}
-          {paused ? `Paused ${a.scope} for ${span(a.duration)}` : a.action === "watch" ? "No pause, put on watch" : "No pause"}
-        </span>
-        <span className="text-muted">{a.guard_name}</span>
-        <span className="ml-auto font-mono text-[11.5px] whitespace-nowrap text-muted tabular-nums">{ago(a.t)}</span>
-      </div>
-      {a.trigger && <div className="mt-0.5 truncate text-[11.5px] text-ink-2" title={a.trigger.title}>Alert: {a.trigger.title}</div>}
-      {a.reasons[0] && <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted" title={a.reasons.map((r) => r.detail).join("\n")}>{a.reasons[0].detail}</div>}
-    </li>
-  );
-}
-
-function Feed({ title, aside, empty, children }: { title: string; aside?: ReactNode; empty: string | null; children: ReactNode }) {
-  return (
-    <section className={cx(TILE, "px-6 py-5")}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[14px] font-semibold">{title}</h3>
-        {aside && <span className="text-[11.5px] text-muted">{aside}</span>}
-      </div>
-      {empty ? <p className="mt-2 text-[12.5px] leading-snug text-muted">{empty}</p> : <ul className="mt-1.5">{children}</ul>}
-    </section>
-  );
-}
-
 /* ------------------------------------------------------------------ panel */
 /** The chain stopped answering. Checking again re-reads the manifest; if the chain is gone the page falls back to "not attached". */
-function Unreachable({ error, onRecheck, stale }: { error: string; onRecheck: () => Promise<void>; stale: boolean }) {
+export function Unreachable({ error, onRecheck, stale }: { error: string; onRecheck: () => Promise<void>; stale: boolean }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-bad-line bg-bad-soft px-4 py-3 text-[13px] text-bad">
@@ -310,81 +276,6 @@ function Unreachable({ error, onRecheck, stale }: { error: string; onRecheck: ()
         <span className="opacity-80">The server said: {error}</span>
       </span>
       <Button size="sm" disabled={busy} onClick={async () => { setBusy(true); await onRecheck().finally(() => setBusy(false)); }}>{busy ? "Checking" : "Check again"}</Button>
-    </div>
-  );
-}
-
-export function LivePanel({ onStatusChanged }: { onStatusChanged: () => void }) {
-  const live = useApi<LiveState>("/api/firewall/live", 3000);
-  const holds = useApi<HoldsState>("/api/firewall/holds?limit=8", 4000);
-  const decisions = useApi<DecisionsState>("/api/firewall/decisions?limit=6", 4000);
-  const pauses = useApi<PausesState>("/api/firewall/pauses?limit=6", 4000);
-  const d = live.data;
-  const recheck = async () => {
-    await api.post("/api/firewall/live/attach").catch(() => {});
-    onStatusChanged();
-    live.reload();
-  };
-
-  if (!d) return live.error ? <Unreachable error={live.error} onRecheck={recheck} stale={false} /> : <Skeleton className="h-64 rounded-(--radius-card)" />;
-
-  const names: Record<string, string> = {};
-  for (const [name, a] of Object.entries(d.deployment.roles)) names[a.toLowerCase()] = name;
-  for (const [name, a] of Object.entries(d.deployment.contracts)) names[a.toLowerCase()] = name;
-  const nameOf = (a: string) => names[a.toLowerCase()] ?? null;
-  const refresh = () => { live.reload(); holds.reload(); decisions.reload(); pauses.reload(); };
-  const pendingOf = (g: GuardState) => (holds.data?.pending ?? g.holds.items.filter((h) => h.status === "pending")).filter((h) => h.guard.toLowerCase() === g.address.toLowerCase());
-  const recentVerdicts = holds.data?.verdicts ?? [];
-
-  return (
-    <div className="space-y-3">
-      {live.error && <Unreachable error={live.error} onRecheck={recheck} stale />}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
-        {d.deployment.sandbox ? <Pill>Local sandbox</Pill> : <Pill tone="warn">Not a sandbox: services propose only</Pill>}
-        <span>chain {d.deployment.chain_id}</span>
-        <span className="font-mono text-[12px]">{d.deployment.rpc}</span>
-        <span className="font-mono text-[12px] tabular-nums">block {d.block}</span>
-        <span>chain time {new Date(d.now * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
-        <span className="text-faint">Times left count from the latest block, so they stand still until the next one is mined.</span>
-      </div>
-
-      <ServiceSwitches live={d} onChanged={refresh} />
-
-      <div className="grid grid-cols-1 gap-3 2xl:grid-cols-2">
-        {d.guards.map((g) => <GuardCard key={g.address} g={g} now={d.now} block={d.block} pending={pendingOf(g)} nameOf={nameOf} />)}
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-        <Feed
-          title="Screener decisions" aside={decisions.data ? `${decisions.data.counts.approve} approved, ${decisions.data.counts.decline} declined` : undefined}
-          empty={!decisions.data ? "Loading." : !decisions.data.available ? "The screener is not available on this deployment." : decisions.data.decisions.length === 0 ? "No request yet. A caller asks the screener before a large or administrative call." : null}
-        >
-          {decisions.data?.decisions.map((x) => <DecisionRow key={x.id} d={x} nameOf={nameOf} />)}
-        </Feed>
-        <Feed
-          title="Verdicts on holds" aside={holds.data?.mode === "propose" ? "proposes only" : undefined}
-          empty={!holds.data ? "Loading." : !holds.data.available ? "The verdict service is not available on this deployment." : recentVerdicts.length === 0 ? "No verdict yet. One is given when an exit goes into a hold." : null}
-        >
-          {recentVerdicts.map((v) => (
-            <li key={v.id} className="border-t border-line py-2 first:border-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px]">
-                <span className="font-semibold">{titleCase(VERDICT_WORD[v.verdict] ?? v.verdict)}</span>
-                <span className="font-mono text-[11.5px] text-muted">hold {v.hold_id}</span>
-                <span className="tabular-nums" title={ethExact(v.amount_wei)}>{eth(v.amount_wei)}</span>
-                <span className="text-muted">for <Who name={nameOf(v.account)} address={v.account} className="text-ink-2" /></span>
-                <span className="ml-auto font-mono text-[11.5px] whitespace-nowrap text-muted">{ago(v.t)}</span>
-              </div>
-              {v.reasons[0] && <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-muted" title={v.reasons.map((r) => r.detail).join("\n")}>{v.reasons[0].detail}</div>}
-            </li>
-          ))}
-        </Feed>
-        <Feed
-          title="Guardian actions" aside={pauses.data?.watched.length ? `${pauses.data.watched.length} on watch` : undefined}
-          empty={!pauses.data ? "Loading." : !pauses.data.available ? "The guardian is not available on this deployment." : pauses.data.actions.length === 0 ? "Nothing yet. The guardian acts when the monitor raises an alert on a guarded contract." : null}
-        >
-          {pauses.data?.actions.map((a) => <ActionRow key={a.id} a={a} />)}
-        </Feed>
-      </div>
     </div>
   );
 }

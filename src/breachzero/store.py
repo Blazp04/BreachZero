@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS audit_runs(
   status TEXT NOT NULL,            -- running | finished | failed
   started_at TEXT, finished_at TEXT,
   accepted INTEGER, error TEXT,
+  demo INTEGER,                    -- 1 started in demo mode, 0 in live mode, NULL from before the switch
   digest {JSON},                   -- criteria and finding counts for the run list
   report {JSON},                   -- report.json of the finished run
   tool_findings {JSON},
@@ -62,7 +63,12 @@ CREATE TABLE IF NOT EXISTS alerts(
 CREATE INDEX IF NOT EXISTS idx_alerts_session ON alerts(session_id, id);
 """
 
-_RUN_COLS = ("run_id", "target", "mode", "depth", "sample", "status", "started_at", "finished_at", "accepted", "error")
+_RUN_COLS = ("run_id", "target", "mode", "depth", "sample", "status", "started_at", "finished_at", "accepted", "error",
+             "demo")
+
+
+def _flag(v) -> int | None:
+    return None if v is None else int(bool(v))
 
 
 def digest(report: dict | None) -> dict:
@@ -208,12 +214,20 @@ class Store:
                 c.execute(schema)
             else:
                 c.raw.executescript(schema)
+            self._migrate(c)
         now = _now()
         with self.connect() as c:
             c.execute("UPDATE audit_runs SET status = 'failed', error = ?, finished_at = COALESCE(finished_at, ?) "
                       "WHERE status = 'running'", (INTERRUPTED_RUN, now))
             c.execute("UPDATE monitor_sessions SET status = 'failed', error = ?, finished_at = COALESCE(finished_at, ?) "
                       "WHERE status = 'running'", (INTERRUPTED_SESSION, now))
+
+    def _migrate(self, c: _Conn) -> None:
+        """Columns added after a table was first created."""
+        if self.pg:
+            c.execute("ALTER TABLE audit_runs ADD COLUMN IF NOT EXISTS demo INTEGER")
+        elif "demo" not in {r["name"] for r in c.all("PRAGMA table_info(audit_runs)")}:
+            c.execute("ALTER TABLE audit_runs ADD COLUMN demo INTEGER")
 
     def ping(self) -> bool:
         with self.connect() as c:
@@ -226,8 +240,7 @@ class Store:
 
     # ------------------------------------------------------------------ audit runs
     def put_run(self, meta: dict, inputs: list[dict] | None = None) -> None:
-        vals = tuple(meta.get(k) for k in _RUN_COLS)
-        vals = vals[:8] + (None if meta.get("accepted") is None else int(bool(meta["accepted"])),) + vals[9:]
+        vals = tuple(_flag(meta.get(k)) if k in ("accepted", "demo") else meta.get(k) for k in _RUN_COLS)
         with self.connect() as c:
             c.execute(
                 f"INSERT INTO audit_runs({', '.join(_RUN_COLS)}, inputs) VALUES ({', '.join('?' * (len(_RUN_COLS) + 1))}) "
@@ -245,8 +258,9 @@ class Store:
     @staticmethod
     def _run_row(r: dict) -> dict:
         meta = {k: r[k] for k in _RUN_COLS}
-        if meta["accepted"] is not None:
-            meta["accepted"] = bool(meta["accepted"])
+        for k in ("accepted", "demo"):
+            if meta[k] is not None:
+                meta[k] = bool(meta[k])
         return meta
 
     def runs(self) -> list[dict]:

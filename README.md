@@ -100,7 +100,7 @@ Then open http://127.0.0.1:8787.
 | **Overview** | Where each contract stands: criteria met, open findings, urgent alerts, and what needs attention. |
 | **Audits → New audit** | Pick a sample or upload Solidity files, choose who does the work and how deep, start. |
 | **Audit run** | Live view of the run. The contract sits inside the sandbox boundary; tools and agents send a beam inward while they work on it; the ring is the acceptance criteria; the dots are findings (red while confirmed, green once the same test passes on a fix). Finished runs can be replayed, and show the diff, the checks that ran, limitations and residual risks. |
-| **Monitoring** | Start the sandbox drill or a read-only watch of a contract. Blocks and alerts stream in; each alert opens with its evidence and a dry-run response plan. |
+| **Protection** | Monitoring and the firewall in one place, each contract laid out like a monitoring session. A watched contract streams its alerts, each with its evidence and a dry-run response plan; a guarded contract of an attached deployment streams what the screener, the verdict service and the guardian decided, including what the guardian did with each of the monitor's alerts. Watch a contract, or run the monitor drill (no guard) or the firewall drill (with one). |
 | **Settings** | Toolchain status, AI credentials status, acceptance criteria, guardrails. |
 
 Three ways to run an audit from the app:
@@ -111,6 +111,15 @@ Three ways to run an audit from the app:
   them is real: policy checks, builds, sandbox deployments, Slither, Mythril, Foundry, Echidna, Medusa and the
   re-run of every regression test. Reports from these runs say so under Limitations. No API key needed.
 - **Tools only**: static analysis, symbolic execution and your tests. Results are listed as suspected.
+
+**Demo mode.** The switch at the bottom of the sidebar picks which records every page shows. On: the demo, with the
+sample contracts and their scripted playbook, the monitor and firewall drills, the firewall's development chain and
+the marketplace fixtures. Off (the default): production only, with uploaded contracts, watches of real chains, a
+firewall deployment on a live chain and audit requests for real repositories; the samples, the playbook and the
+drills are not offered. The browser remembers the switch and sends it as the `X-BreachZero-Mode: demo|live` header;
+the server sorts its records by it and stamps whatever is started with the mode it was started in
+(`src/breachzero/server/mode.py`). A call without the header (CLI, scripts) sees everything. `?demo=on` or
+`?demo=off` in any address sets the switch.
 
 How it is wired: the pipeline, agents, tool adapters and monitor call `breachzero.events.emit()`; with no
 listener (plain CLI use) that is a no-op. The server records the events of each run in the database
@@ -281,7 +290,7 @@ cd contracts && forge build && cd ..
 .venv/bin/breachzero firewall dev-chain  # a private chain on :8556 for the web app's live panel
 ```
 
-In the web app: **Firewall** in the sidebar, and a **Firewall guard** tab on every audit. It runs on
+In the web app: **Protection** in the sidebar, and a **Firewall guard** tab on every audit. It runs on
 a local chain with demonstration contracts and says which exploit attempts were blocked in a run,
 never that a contract is free of defects. Start at [docs/firewall.md](docs/firewall.md).
 

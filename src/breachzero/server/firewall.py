@@ -130,6 +130,7 @@ from breachzero.firewall.verdicts import HOLD_STATUS, SUPPORTED_GUARD_VERSION
 from breachzero.models import utcnow
 from breachzero.policy import PolicyViolation, is_loopback_url
 from breachzero.sandbox.workspace import ROOT
+from breachzero.server import mode as modes
 from breachzero.server.core import EventLog, write_json
 from breachzero.server.monitors import ActiveSession
 from breachzero.store import INTERRUPTED_SESSION, Store
@@ -148,6 +149,9 @@ MAX_QUORUM_NODES = 16                                      # the guard takes at 
 _QUORUM_EXTRA_FROM = 11
 NO_MANIFEST = (f"no firewall deployment is configured: set {MANIFEST_ENV} to a manifest "
                "(`breachzero firewall dev-chain` writes one and prints the command)")
+# What live mode (Demo mode off) says about a deployment on a sandbox chain: it is the demo's.
+SANDBOX_IN_LIVE = ("the attached firewall deployment runs on a sandbox chain, which belongs to the demo. Switch on "
+                   f"Demo mode to see it, or attach a deployment on a live chain ({MANIFEST_ENV})")
 HOLD_HINT = ("No attestation can be issued right now. Calls below the attestation threshold need none, and a larger "
              "exit can still leave through the hold path (requestWithdraw): it pays out after the hold delay, and "
              "anyone can finalize it, with no BreachZero service involved.")
@@ -573,6 +577,11 @@ class FirewallManager:
             out["guardian"]["thresholds"] = dict(live.thresholds)
         return out
 
+    def sandbox_attached(self) -> bool:
+        """Whether the attached deployment runs on a sandbox chain (the demo's development chain)."""
+        live = self._live
+        return live is not None and keys.is_sandbox(live.dep.rpc_url, live.dep.chain_id)
+
     def status(self) -> dict:
         from breachzero.tools.base import which
 
@@ -788,8 +797,14 @@ def mount(app: FastAPI, fw: FirewallManager, stream, run_dir=None) -> None:
         d = fw.runs_dir / run_id
         return d if RUN_ID.fullmatch(run_id) and d.is_dir() else None
 
-    def live(fn):
+    def hidden(request: Request) -> bool:
+        """Live mode (Demo mode off) does not show a deployment on a sandbox chain: it is the demo's."""
+        return modes.requested(request) is False and fw.sandbox_attached()
+
+    def live(fn, request: Request | None = None):
         """Run a read of the live deployment; "not attached" and a silent chain are 503, not 500."""
+        if request is not None and hidden(request):
+            return _unavailable(SANDBOX_IN_LIVE, "not_attached", attached=False)
         try:
             return fn()
         except NotAttached as e:
@@ -802,8 +817,11 @@ def mount(app: FastAPI, fw: FirewallManager, stream, run_dir=None) -> None:
                                 attached=True)
 
     @app.get("/api/firewall/status")
-    def firewall_status():
-        return fw.status()
+    def firewall_status(request: Request):
+        status = fw.status()
+        if hidden(request):
+            status.update(attached=False, deployment=None, reason=SANDBOX_IN_LIVE, services=fw._services(None))
+        return status
 
     # ------------------------------------------------------------------ drill sessions
     @app.post("/api/firewall/drill")
@@ -816,8 +834,9 @@ def mount(app: FastAPI, fw: FirewallManager, stream, run_dir=None) -> None:
             raise HTTPException(503, str(e)) from e
 
     @app.get("/api/firewall/sessions")
-    def firewall_sessions():
-        return fw.list()
+    def firewall_sessions(request: Request):
+        # Every drill is demo: it deploys the demo contracts on a chain of its own.
+        return modes.only(fw.list(), modes.requested(request), modes.session_is_demo)
 
     @app.get("/api/firewall/sessions/{sid}")
     def firewall_session(sid: str):
@@ -845,16 +864,16 @@ def mount(app: FastAPI, fw: FirewallManager, stream, run_dir=None) -> None:
 
     # ------------------------------------------------------------------ live deployment
     @app.get("/api/firewall/live")
-    def firewall_live():
-        return live(fw.live)
+    def firewall_live(request: Request):
+        return live(fw.live, request)
 
     @app.post("/api/firewall/live/services")
-    def firewall_services(req: ServicesIn):
+    def firewall_services(req: ServicesIn, request: Request):
         wanted = {n: (getattr(req, n) if getattr(req, n) is not None else req.all)
                   for n in ("screener", "verdicts", "guardian")}
         if all(v is None for v in wanted.values()):
             raise HTTPException(400, "name at least one of screener, verdicts, guardian or all, with true or false")
-        return live(lambda: {"services": fw.set_services(**wanted)})
+        return live(lambda: {"services": fw.set_services(**wanted)}, request)
 
     @app.post("/api/firewall/live/attach")
     def firewall_attach():
@@ -926,19 +945,19 @@ def mount(app: FastAPI, fw: FirewallManager, stream, run_dir=None) -> None:
             raise HTTPException(404 if missing else 409, "the run has no guard spec" if missing else str(e)) from e
 
     @app.get("/api/firewall/decisions")
-    def firewall_decisions(limit: int = 50):
-        return live(lambda: fw.decisions(max(1, min(limit, 500))))
+    def firewall_decisions(request: Request, limit: int = 50):
+        return live(lambda: fw.decisions(max(1, min(limit, 500))), request)
 
     @app.get("/api/firewall/holds")
-    def firewall_holds(limit: int = 50):
-        return live(lambda: fw.holds(max(1, min(limit, 500))))
+    def firewall_holds(request: Request, limit: int = 50):
+        return live(lambda: fw.holds(max(1, min(limit, 500))), request)
 
     @app.get("/api/firewall/pauses")
-    def firewall_pauses(limit: int = 50):
-        return live(lambda: fw.pauses(max(1, min(limit, 500))))
+    def firewall_pauses(request: Request, limit: int = 50):
+        return live(lambda: fw.pauses(max(1, min(limit, 500))), request)
 
     @app.get("/api/firewall/guards/{address}")
-    def firewall_guard(address: str):
+    def firewall_guard(address: str, request: Request):
         if not Web3.is_address(address):
             raise HTTPException(400, "not an address")
 
@@ -948,4 +967,4 @@ def mount(app: FastAPI, fw: FirewallManager, stream, run_dir=None) -> None:
             except KeyError:
                 raise HTTPException(404, "not a guarded contract of the attached deployment") from None
 
-        return live(read)
+        return live(read, request)

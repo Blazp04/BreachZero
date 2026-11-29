@@ -6,7 +6,7 @@ project root and shares this `.studio/` folder, so its stack, folder map and ent
 Architecture: `.studio/architecture.json`.
 
 ## What it is
-Autonomous smart-contract security platform, two products on one backend:
+Autonomous smart-contract security platform, three products on one backend:
 - **Operator console** — an AI audit agent (Claude) attacks a Solidity contract in an isolated Foundry/Anvil sandbox;
   every finding must be backed by a regression test the harness re-runs. A remediation agent edits only `src/` of the
   workspace; the fixed version is redeployed and re-attacked until `config/acceptance.yaml` passes. A read-only
@@ -17,6 +17,9 @@ Autonomous smart-contract security platform, two products on one backend:
   disclosing it, the verified project controller gets the private report, and payouts follow the pact's tiers.
   Wired into the HTTP API (`/api/auth`, `/api/market`), the CLI (`breachzero market`) and the web app (`/fund`, `/registry`).
   Docs: `docs/README.md`.
+- **Contract firewall** — each audit also yields a guard spec; the on-chain `BreachZeroGuard` enforces caps, signed
+  attestations, holds and scoped pauses, and three services (screener, hold verdicts, guardian) can block or delay but
+  never move funds. Shown in the web app's Protection section next to monitoring. Docs: `docs/firewall.md`.
 
 ## Apps
 | slug | role | stack | folder | dev | URL |
@@ -29,8 +32,10 @@ Note: the studio lists the backend at `localhost:8000`, but the code (`cli.py`, 
 
 ## How the apps talk
 - **web → backend**: same-origin `fetch` on `/api/*` (`web/src/lib/api.ts`, `useApi`; marketplace types in
-  `web/src/lib/market.ts`) and SSE via `EventSource` on `/api/runs/{id}/stream`, `/api/monitor/sessions/{id}/stream`
-  plus `/events` history (`web/src/lib/useRunFeed.ts`). Wallet sign-in is SIWE against `/api/auth/*`, session in the
+  `web/src/lib/market.ts`) and SSE via `EventSource` on `/api/runs/{id}/stream`, `/api/monitor/sessions/{id}/stream`,
+  `/api/firewall/sessions/{id}/stream` plus `/events` history (`web/src/lib/useRunFeed.ts`, `web/src/firewall/useDrillFeed.ts`).
+  The Protection section (`/protection/*`, `web/src/protection/`) polls `/api/firewall/status|live|decisions|holds|pauses`
+  for a guarded contract and lists monitoring sessions and firewall drills side by side. Wallet sign-in is SIWE against `/api/auth/*`, session in the
   HttpOnly `bz_session` cookie (`web/src/lib/wallet.tsx`, `walletRuntime.tsx`).
   Dev: Vite proxies `/api` to `BREACHZERO_API` (default `http://127.0.0.1:8787`, `web/vite.config.ts`).
   Production: `breachzero serve` serves `web/dist` itself, or `web/Dockerfile` (nginx, `web/nginx.conf.template`)
@@ -72,6 +77,8 @@ Note: the studio lists the backend at `localhost:8000`, but the code (`cli.py`, 
 ## Backend folder map (`src/breachzero/`)
 - `cli.py` — CLI (`breachzero = breachzero.cli:app`): `tools`, `audit`, `monitor`, `respond`, `serve`,
   `market vault-key|status|dev-chain`, and `firewall drill|extras|dev-chain|status|attest|holds|finalize|pause|…`.
+- `server/mode.py` — Demo mode: the `X-BreachZero-Mode: demo|live` header, and whether a run, monitoring session, drill,
+  firewall deployment or marketplace request is demo. List routes return one mode's records; no header returns all.
 - `server/` — `app.py` (`create_app()`: console routes under `/api/runs`, `/api/monitor`, `/api/system`; mounts the
   marketplace and the firewall; serves `web/dist`; `BREACHZERO_REQUIRE_AUTH`), `audits.py` (run manager), `monitors.py`,
   `firewall.py` (drill sessions, the live deployment's services), `core.py` (EventLog, SSE).

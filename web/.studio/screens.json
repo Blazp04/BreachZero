@@ -31,8 +31,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -129,8 +129,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -205,8 +205,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -287,8 +287,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -375,6 +375,22 @@
       "flowsTo": []
     },
     {
+      "id": "audit-run-guard",
+      "name": "Audit run · Firewall guard",
+      "route": "/audits/20261123-170230-c17ae6",
+      "file": "src/run/Guard.tsx",
+      "group": "audits",
+      "description": "The Firewall guard tab of a finished audit, shown when the report has a guard: what replaying the exploit tests against the generated guard measured, function treatment, limits, invariants, tests, gas and notes.",
+      "viewOf": "audit-run",
+      "steps": [
+        {
+          "click": "Firewall guard",
+          "role": "tab"
+        }
+      ],
+      "flowsTo": []
+    },
+    {
       "id": "audit-run-report",
       "name": "Audit run · Report",
       "route": "/audits/20261123-170230-c17ae6",
@@ -407,12 +423,12 @@
       "flowsTo": []
     },
     {
-      "id": "monitoring",
-      "name": "Monitoring",
-      "route": "/monitoring",
-      "file": "src/pages/Monitor.tsx",
-      "group": "monitoring",
-      "description": "Monitoring sessions: shows the latest session, runs the sandbox drill or watches a contract.",
+      "id": "protection",
+      "name": "Protection",
+      "route": "/protection",
+      "file": "src/pages/Protection.tsx",
+      "group": "protection",
+      "description": "Entry of the Protection section: redirects to the first guarded contract, else the newest watched contract or drill; with nothing yet it shows an empty state under the Protection header (How Protection works, Watch a contract, Run a drill).",
       "flowsTo": [
         {
           "to": "overview",
@@ -430,8 +446,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -445,8 +461,18 @@
           "kind": "nav"
         },
         {
+          "to": "guarded-contract",
+          "label": "Redirect to the first guarded contract",
+          "kind": "link"
+        },
+        {
           "to": "monitoring-session",
-          "label": "Run drill / watch a contract / pick session",
+          "label": "Redirect to the newest watch or monitor drill / Watch a contract / Run a drill: Monitor drill",
+          "kind": "link"
+        },
+        {
+          "to": "firewall-drill",
+          "label": "Redirect to the newest firewall drill / Run a drill: Firewall drill",
           "kind": "link"
         }
       ],
@@ -470,34 +496,22 @@
           "label": "WalletRoot useAuth"
         },
         {
+          "endpoint": "GET /api/firewall/status",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useSubjects firewall status (polled 5s)"
+        },
+        {
           "endpoint": "GET /api/monitor/sessions",
           "app": "backend",
           "trigger": "load",
-          "label": "useApi sessions (polled 4s)"
+          "label": "useSubjects monitoring sessions (polled 5s)"
         },
         {
-          "endpoint": "GET /api/monitor/sessions/:sid",
+          "endpoint": "GET /api/firewall/sessions",
           "app": "backend",
           "trigger": "load",
-          "label": "Session detail (latest session)"
-        },
-        {
-          "endpoint": "GET /api/monitor/sessions/:sid/events",
-          "app": "backend",
-          "trigger": "load",
-          "label": "useEventFeed history"
-        },
-        {
-          "endpoint": "GET /api/monitor/sessions/:sid/stream",
-          "app": "backend",
-          "trigger": "load",
-          "label": "useEventFeed live tail (SSE)"
-        },
-        {
-          "endpoint": "POST /api/monitor/drill",
-          "app": "backend",
-          "trigger": "action",
-          "label": "Run drill"
+          "label": "useSubjects firewall drills (polled 8s)"
         },
         {
           "endpoint": "POST /api/monitor/watch",
@@ -506,26 +520,26 @@
           "label": "Watch a contract"
         },
         {
-          "endpoint": "POST /api/monitor/sessions/:sid/stop",
+          "endpoint": "POST /api/monitor/drill",
           "app": "backend",
           "trigger": "action",
-          "label": "Stop session"
+          "label": "Run a drill: Monitor drill"
         },
         {
-          "endpoint": "POST /api/monitor/respond/plan",
+          "endpoint": "POST /api/firewall/drill",
           "app": "backend",
           "trigger": "action",
-          "label": "Alert response plan"
+          "label": "Run a drill: Firewall drill"
         }
       ]
     },
     {
       "id": "monitoring-session",
       "name": "Monitoring session",
-      "route": "/monitoring/monitor-drill-20261123-074318",
-      "file": "src/pages/Monitor.tsx",
-      "group": "monitoring",
-      "description": "A selected monitoring session: block strip, alerts story and response plan.",
+      "route": "/protection/monitor/monitor-drill-20261123-074318",
+      "file": "src/pages/MonitorSession.tsx",
+      "group": "protection",
+      "description": "One monitoring session in the Protection frame: the contract's level, block strip, alerts story and response plan (or a link to the guard page for a guarded contract), and the picker.",
       "flowsTo": [
         {
           "to": "overview",
@@ -543,8 +557,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -559,7 +573,17 @@
         },
         {
           "to": "monitoring-session",
-          "label": "Pick another session / run drill / watch a contract",
+          "label": "Picker: another watch or monitor drill / Watch a contract / Run a drill: Monitor drill",
+          "kind": "link"
+        },
+        {
+          "to": "guarded-contract",
+          "label": "Picker: guarded contract / guard page link in the response plan",
+          "kind": "link"
+        },
+        {
+          "to": "firewall-drill",
+          "label": "Picker: firewall drill / Run a drill: Firewall drill",
           "kind": "link"
         }
       ],
@@ -607,10 +631,28 @@
           "label": "useEventFeed live tail (SSE)"
         },
         {
+          "endpoint": "GET /api/firewall/status",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Contract level / useSubjects firewall status"
+        },
+        {
+          "endpoint": "GET /api/firewall/sessions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useSubjects firewall drills (polled 8s)"
+        },
+        {
           "endpoint": "POST /api/monitor/drill",
           "app": "backend",
           "trigger": "action",
-          "label": "Run drill"
+          "label": "Run a drill: Monitor drill"
+        },
+        {
+          "endpoint": "POST /api/firewall/drill",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Run a drill: Firewall drill"
         },
         {
           "endpoint": "POST /api/monitor/watch",
@@ -631,6 +673,258 @@
           "label": "Alert response plan"
         }
       ]
+    },
+    {
+      "id": "guarded-contract",
+      "name": "Guarded contract",
+      "route": "/protection/guard/0x5fbdb2315678afecb367f032d93f642f64180aa3",
+      "file": "src/protection/GuardStory.tsx",
+      "group": "protection",
+      "description": "One guarded contract of the attached deployment in the Protection frame: its state, the screener decisions, held-exit verdicts and guardian actions newest first with the selected one open, the Guard drawer with caps, scopes and service switches, and the picker.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "protection",
+          "label": "Protection",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "guarded-contract",
+          "label": "Picker: another guarded contract",
+          "kind": "link"
+        },
+        {
+          "to": "monitoring-session",
+          "label": "Picker: watch or monitor drill / Watch a contract / Run a drill: Monitor drill",
+          "kind": "link"
+        },
+        {
+          "to": "firewall-drill",
+          "label": "Picker: firewall drill / Run a drill: Firewall drill",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/firewall/status",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Firewall status (polled 5s)"
+        },
+        {
+          "endpoint": "GET /api/firewall/live",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Live deployment state (polled 3s)"
+        },
+        {
+          "endpoint": "GET /api/firewall/decisions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Screener decisions (polled 3s)"
+        },
+        {
+          "endpoint": "GET /api/firewall/holds",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Holds and verdicts (polled 3s)"
+        },
+        {
+          "endpoint": "GET /api/firewall/pauses",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Guardian actions (polled 3s)"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useSubjects monitoring sessions (polled 5s)"
+        },
+        {
+          "endpoint": "GET /api/firewall/sessions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useSubjects firewall drills (polled 8s)"
+        },
+        {
+          "endpoint": "POST /api/firewall/live/attach",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Recheck / attach deployment"
+        },
+        {
+          "endpoint": "POST /api/firewall/live/services",
+          "app": "backend",
+          "trigger": "action",
+          "label": "ServiceSwitches toggle"
+        },
+        {
+          "endpoint": "POST /api/monitor/watch",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Watch a contract"
+        },
+        {
+          "endpoint": "POST /api/monitor/drill",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Run a drill: Monitor drill"
+        },
+        {
+          "endpoint": "POST /api/firewall/drill",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Run a drill: Firewall drill"
+        }
+      ]
+    },
+    {
+      "id": "firewall-drill",
+      "name": "Firewall drill",
+      "route": "/protection/drill/firewall-drill-20261123-074318",
+      "file": "src/firewall/DrillSession.tsx",
+      "group": "protection",
+      "description": "One firewall drill, live or replayed: header with status and progress, and the Story tab with the act track, the spine of steps and the selected step's transactions and service cards beside its twin.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "protection",
+          "label": "Protection",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "protection",
+          "label": "Back to Protection",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/firewall/sessions/:sid",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Drill detail"
+        },
+        {
+          "endpoint": "GET /api/firewall/sessions/:sid/events",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useDrillFeed history"
+        },
+        {
+          "endpoint": "GET /api/firewall/sessions/:sid/stream",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useDrillFeed live tail (SSE)"
+        },
+        {
+          "endpoint": "POST /api/firewall/sessions/:sid/stop",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Stop drill"
+        }
+      ]
+    },
+    {
+      "id": "firewall-drill-results",
+      "name": "Firewall drill · Results",
+      "route": "/protection/drill/firewall-drill-20261123-074318",
+      "file": "src/firewall/Finale.tsx",
+      "group": "protection",
+      "description": "The Results tab of a finished drill: the drill's own summary with the exploit table and what the run does not show.",
+      "viewOf": "firewall-drill",
+      "steps": [
+        {
+          "click": "Results",
+          "role": "tab"
+        }
+      ],
+      "flowsTo": []
     },
     {
       "id": "settings",
@@ -656,8 +950,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -716,8 +1010,8 @@
           "kind": "nav"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring",
+          "to": "protection",
+          "label": "Protection",
           "kind": "nav"
         },
         {
@@ -741,8 +1035,8 @@
           "kind": "link"
         },
         {
-          "to": "monitoring",
-          "label": "Monitoring quick link (variant C)",
+          "to": "protection",
+          "label": "Protection quick link (variant C)",
           "kind": "link"
         },
         {
@@ -788,7 +1082,7 @@
         { "to": "overview", "label": "Dashboard", "kind": "nav" },
         { "to": "audit-new", "label": "New audit", "kind": "nav" },
         { "to": "audits", "label": "Audits", "kind": "nav" },
-        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "protection", "label": "Protection", "kind": "nav" },
         { "to": "fund", "label": "Fund", "kind": "nav" },
         { "to": "settings", "label": "Settings", "kind": "nav" },
         { "to": "fund-new", "label": "New request / Open the first request", "kind": "link" },
@@ -812,7 +1106,7 @@
         { "to": "overview", "label": "Dashboard", "kind": "nav" },
         { "to": "audit-new", "label": "New audit", "kind": "nav" },
         { "to": "audits", "label": "Audits", "kind": "nav" },
-        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "protection", "label": "Protection", "kind": "nav" },
         { "to": "fund", "label": "Fund", "kind": "nav" },
         { "to": "settings", "label": "Settings", "kind": "nav" },
         { "to": "fund", "label": "Back to Fund", "kind": "link" },
@@ -839,7 +1133,7 @@
         { "to": "overview", "label": "Dashboard", "kind": "nav" },
         { "to": "audit-new", "label": "New audit", "kind": "nav" },
         { "to": "audits", "label": "Audits", "kind": "nav" },
-        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "protection", "label": "Protection", "kind": "nav" },
         { "to": "fund", "label": "Fund", "kind": "nav" },
         { "to": "settings", "label": "Settings", "kind": "nav" },
         { "to": "fund", "label": "Back to Fund / Back to the list", "kind": "link" },
@@ -925,7 +1219,7 @@
         { "to": "overview", "label": "Dashboard", "kind": "nav" },
         { "to": "audit-new", "label": "New audit", "kind": "nav" },
         { "to": "audits", "label": "Audits", "kind": "nav" },
-        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "protection", "label": "Protection", "kind": "nav" },
         { "to": "fund", "label": "Fund", "kind": "nav" },
         { "to": "settings", "label": "Settings", "kind": "nav" },
         { "to": "fund-request", "label": "Back to Request", "kind": "link" }
@@ -968,7 +1262,7 @@
         { "to": "overview", "label": "Dashboard", "kind": "nav" },
         { "to": "audit-new", "label": "New audit", "kind": "nav" },
         { "to": "audits", "label": "Audits", "kind": "nav" },
-        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "protection", "label": "Protection", "kind": "nav" },
         { "to": "fund", "label": "Fund", "kind": "nav" },
         { "to": "settings", "label": "Settings", "kind": "nav" },
         { "to": "fund", "label": "Back to Fund", "kind": "link" },

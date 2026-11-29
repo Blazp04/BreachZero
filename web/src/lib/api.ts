@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { modeHeader } from "./mode";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "informational";
 export type FindingStatus = "confirmed" | "suspected" | "unreproduced" | "false_positive" | "resolved";
@@ -281,7 +282,10 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  // Every call says which world the page is in: the server sorts its records by it (see lib/mode.tsx).
+  const headers = new Headers(init?.headers);
+  headers.set("X-BreachZero-Mode", modeHeader());
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try {

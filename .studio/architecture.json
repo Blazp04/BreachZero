@@ -32,11 +32,11 @@
           "id": "backend.cli",
           "name": "Command line",
           "kind": "module",
-          "description": "Runs audits and monitoring from a terminal, and is the only place an emergency action can actually be sent.",
+          "description": "Runs audits, monitoring, the firewall and community-audit setup from a terminal; the only place an emergency action is sent.",
           "stack": [
             "Typer"
           ],
-          "details": "Commands tools, audit, monitor, respond, serve. CLI runs write only run folders; --webhook and --llm-triage exist only here; no scripted mode.",
+          "details": "Commands tools, audit, monitor, respond, serve (default 127.0.0.1:8787), market vault-key|status|dev-chain, firewall drill|dev-chain|status|attest|holds|finalize|pause|extras|replay-history|export-phylax. --webhook and --llm-triage exist only here.",
           "files": [
             "src/breachzero/cli.py"
           ]
@@ -45,7 +45,7 @@
           "id": "backend.server",
           "name": "HTTP server",
           "kind": "module",
-          "description": "Everything the web app talks to: starts audits and monitoring sessions and streams their progress live.",
+          "description": "Everything the web app talks to: starts audits, monitoring and firewall drills and streams their progress live.",
           "stack": [
             "FastAPI",
             "uvicorn"
@@ -60,9 +60,19 @@
               "name": "Routes",
               "kind": "service",
               "description": "Answers each web app request: audits with their files and reports, monitoring sessions, response plans, setup status.",
-              "details": "/api/health, /api/system, /api/samples, /api/runs*, /api/monitor/*; unknown paths fall back to the single-page app.",
+              "details": "/api/health, /api/system, /api/samples, /api/runs*, /api/monitor/*; mounts /api/market, /api/auth and /api/firewall; unknown paths fall back to the single-page app. BREACHZERO_REQUIRE_AUTH puts the console behind an operator wallet session.",
               "files": [
                 "src/breachzero/server/app.py"
+              ]
+            },
+            {
+              "id": "backend.server.firewall",
+              "name": "Firewall manager",
+              "kind": "process",
+              "description": "Runs firewall drills from the web app and, when a guarded deployment is attached, its live services and their decisions.",
+              "details": "FirewallManager: drills in worker threads with ids firewall-drill-<stamp>, same store and event log as monitoring. Live services attach only when BREACHZERO_FIREWALL_DEPLOYMENT names a manifest. /api/firewall/attest and /ccip are open; the rest is operator console.",
+              "files": [
+                "src/breachzero/server/firewall.py"
               ]
             },
             {
@@ -102,7 +112,7 @@
           "name": "Audit loop",
           "kind": "process",
           "description": "Runs an audit round by round: find bugs, prove each with a test, fix, re-test, until the pass criteria hold or rounds run out.",
-          "details": "AuditPipeline, per round: snapshot versions/v<N> → forge build → deploy to a fresh sandbox chain → tests, Slither, Mythril, fuzzers → audit agent → verify findings → remediation agent. Max 3 rounds; criteria in config/acceptance.yaml; the CLI exits 2 when not accepted.",
+          "details": "AuditPipeline, per round: snapshot versions/v<N> → forge build → deploy to a fresh sandbox chain → tests, Slither, Mythril, fuzzers → audit agent → verify findings → remediation agent. Max 3 rounds; criteria and guard.enabled (firewall guard phase) in config/acceptance.yaml.",
           "files": [
             "src/breachzero/pipeline.py",
             "config/acceptance.yaml"
@@ -721,16 +731,117 @@
         },
         {
           "id": "backend.firewall",
-          "name": "Firewall groundwork",
+          "name": "Contract firewall",
           "kind": "module",
-          "description": "Groundwork for the planned contract firewall: names why a guard blocked a call and picks each service's signing key. Not used yet.",
+          "description": "Turns an audit into an on-chain guard and runs the services that can block, hold back or pause risky calls, never move funds.",
           "stack": [
             "web3.py",
-            "eth-account"
+            "eth-account",
+            "Anvil"
           ],
-          "details": "abi.py reads contracts/out; decode_error names the guard's custom errors; keys.py signs with Anvil dev-mnemonic roles on the loopback sandbox, else BREACHZERO_FIREWALL_ATTESTER_KEY, _VERDICT_KEY or _GUARDIAN_KEY. Nothing imports it; the services its docstring lists don't exist.",
+          "details": "Five layers (docs/firewall.md): 1 guard spec from the audit, 2 BreachZeroGuard on-chain, 3 screener, 4 verdict service, 5 guardian. Services send transactions only on the loopback sandbox (chain 31337); elsewhere they propose. CLI breachzero firewall, routes /api/firewall.",
           "files": [
             "src/breachzero/firewall/"
+          ],
+          "children": [
+            {
+              "id": "backend.firewall.guard-spec",
+              "name": "Guard spec from the audit",
+              "kind": "process",
+              "description": "After each audit, writes the guard's limits and rules, then replays the audit's exploits to show what the guard stops.",
+              "details": "Layer 1: spec.py (the JSON spec), instrument.py (guarded twin, inserts text only, positions from the forge AST), generate.py (generate_guard). Called by AuditPipeline._guard; acceptance guard.enabled defaults to true and never changes the audit result.",
+              "files": [
+                "src/breachzero/firewall/spec.py",
+                "src/breachzero/firewall/instrument.py",
+                "src/breachzero/firewall/generate.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.screener",
+              "name": "Screener",
+              "kind": "service",
+              "description": "Tries a large or privileged call on a copy of the chain first and signs a pass for it only if the outcome looks safe.",
+              "details": "Layer 3: Screener.screen simulates on a Fork (fork.py, a local Anvil fork running the monitor's detectors) and signs an EIP-712 attestation (attestation.py). Judges the outcome, never the caller. Public via POST /api/firewall/attest and the EIP-3668 gateway (ccip.py).",
+              "files": [
+                "src/breachzero/firewall/screener.py",
+                "src/breachzero/firewall/attestation.py",
+                "src/breachzero/firewall/fork.py",
+                "src/breachzero/firewall/ccip.py",
+                "src/breachzero/firewall/quorum.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.verdicts",
+              "name": "Hold verdicts",
+              "kind": "service",
+              "description": "Reviews money a guarded contract held back: releases it early or cancels it once; if silent, it pays out after the delay.",
+              "details": "Layer 4: VerdictService checks the opening transaction with the detectors and simulates finalizeHold on a fork at release time. cre.py encodes verdicts as Chainlink CRE reports instead (mocked; no Chainlink network).",
+              "files": [
+                "src/breachzero/firewall/verdicts.py",
+                "src/breachzero/firewall/cre.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.guardian",
+              "name": "Guardian",
+              "kind": "service",
+              "description": "Turns serious monitoring alerts into a short pause of one market, only on signals that are hard to fake.",
+              "details": "Layer 5: runs the monitor's Monitor and sends guardianPause(scope, duration); the contract caps the duration and enforces a cooldown. When it cannot pause, the decision says so and nothing is sent.",
+              "files": [
+                "src/breachzero/firewall/guardian.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.drill",
+              "name": "Firewall drill",
+              "kind": "process",
+              "description": "A scripted demonstration of all five layers with real transactions on a throwaway chain, reporting each step as expected or not.",
+              "details": "run_drill starts its own Anvil, deploys the demo set (deploy.py) and plays six acts; each step carries expected, observed and ok. extras.py (run_extras) plays the later-phase pieces the same way. Started by the CLI or POST /api/firewall/drill.",
+              "files": [
+                "src/breachzero/firewall/drill.py",
+                "src/breachzero/firewall/deploy.py",
+                "src/breachzero/firewall/extras.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.dev-chain",
+              "name": "Firewall demo chain",
+              "kind": "process",
+              "description": "Starts a private local chain with the guarded demo contracts, so the web app can show a live guarded deployment.",
+              "details": "Writes a deployment manifest and prints the serve command with BREACHZERO_FIREWALL_DEPLOYMENT set; only that variable makes the server attach. Ports 8545 and 8546 are left to the other local chains.",
+              "run": {
+                "command": ".venv/bin/breachzero firewall dev-chain",
+                "port": 8556
+              },
+              "files": [
+                "src/breachzero/cli.py",
+                "src/breachzero/firewall/deploy.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.later-phase",
+              "name": "Later-phase pieces",
+              "kind": "module",
+              "description": "Extras around the five layers: guarding an already deployed contract, replaying its history, audit records, rule export.",
+              "details": "retrofit.py (proxy retrofit, test-helper vault), history.py (replay against the guarded twin, POST /api/firewall/replay-history), audit_record.py (ERC-7512 style AuditRegistry), export_phylax.py (text export only, never compiled against Phylax).",
+              "files": [
+                "src/breachzero/firewall/retrofit.py",
+                "src/breachzero/firewall/history.py",
+                "src/breachzero/firewall/audit_record.py",
+                "src/breachzero/firewall/export_phylax.py"
+              ]
+            },
+            {
+              "id": "backend.firewall.keys",
+              "name": "Guard ABI and signing keys",
+              "kind": "module",
+              "description": "Names why the guard rejected a call and picks the key each firewall service signs with.",
+              "details": "abi.py reads contracts/out and decode_error names the guard's custom errors. keys.py uses Anvil dev-mnemonic roles on the loopback sandbox, else BREACHZERO_FIREWALL_ATTESTER_KEY, _VERDICT_KEY, _GUARDIAN_KEY or _AUDITOR_KEY read at signing time.",
+              "files": [
+                "src/breachzero/firewall/abi.py",
+                "src/breachzero/firewall/keys.py"
+              ]
+            }
           ]
         },
         {
@@ -790,10 +901,10 @@
             },
             {
               "id": "backend.contracts.firewall",
-              "name": "Contract firewall interface",
+              "name": "On-chain guard",
               "kind": "component",
-              "description": "Planned guard a protected contract runs on itself: exit caps, signed approvals, holds and pauses that block but never move funds.",
-              "details": "Only the IBreachZeroGuard interface exists; nothing implements or calls it yet. Roles: attester (EIP-712 attestations), verdictSigner (approve/cancel holds), guardian (scoped pause with cooldown); config changes go through a timelock.",
+              "description": "Checks a protected contract runs on itself in the same call: exit caps, signed passes, holds and pauses; never moves funds.",
+              "details": "BreachZeroGuard (inherit, guarded(scope) / guardedPrivileged(scope)) and IBreachZeroGuard. demo/ holds unguarded and guarded twins plus attack contracts; extensions/ proxy retrofit, EIP-3668 lookup, CRE receiver, AuditRegistry. Tests: FOUNDRY_PROFILE=firewall.",
               "files": [
                 "contracts/src/firewall/"
               ]
@@ -870,7 +981,7 @@
       "id": "web",
       "name": "Web app",
       "kind": "app",
-      "description": "Where people use BreachZero: run and follow audits, monitor contracts, and fund or control community audits with a wallet.",
+      "description": "Where people use BreachZero: run and follow audits, watch and guard contracts, and fund or control community audits with a wallet.",
       "stack": [
         "React 19",
         "Vite 8",
@@ -899,7 +1010,7 @@
           "id": "web.pages",
           "name": "Pages",
           "kind": "module",
-          "description": "What people see and do, one screen per task: audits, monitoring, community funding, the public registry and setup.",
+          "description": "What people see and do, one screen per task: audits, protection, community funding, the public registry and setup.",
           "details": "One default-export component per route in src/pages/.",
           "files": [
             "web/src/pages/"
@@ -946,13 +1057,48 @@
               ]
             },
             {
-              "id": "web.pages.monitor",
-              "name": "Monitoring",
+              "id": "web.pages.protection",
+              "name": "Protection",
               "kind": "component",
-              "description": "Start a practice drill or watch a real contract, then see alerts and the suggested response as they come in.",
+              "description": "Opens on the first guarded or watched contract, or says how to start: watch a contract or run a drill.",
+              "details": "Route /protection; old /monitoring and /firewall links redirect here. protection/Shell.tsx (ProtectionShell, useSubjects) lists guards from /api/firewall/status, monitoring sessions and firewall drills, and starts both kinds of drill.",
               "files": [
-                "web/src/pages/Monitor.tsx",
+                "web/src/pages/Protection.tsx",
+                "web/src/protection/Shell.tsx",
+                "web/src/protection/paths.ts"
+              ]
+            },
+            {
+              "id": "web.pages.guarded-contract",
+              "name": "Guarded contract",
+              "kind": "component",
+              "description": "One contract behind the firewall: its state and everything the screener, hold verdicts and guardian decided about it.",
+              "details": "Route /protection/guard/:address; GuardStory polls /api/firewall/status, /live, /decisions, /holds, /pauses; protection/data.ts folds them into one activity list. Needs an attached deployment.",
+              "files": [
+                "web/src/pages/GuardedContract.tsx",
+                "web/src/protection/"
+              ]
+            },
+            {
+              "id": "web.pages.monitor",
+              "name": "Monitoring session",
+              "kind": "component",
+              "description": "One monitoring drill or read-only watch, live or replayed: alerts with their evidence and a suggested response plan.",
+              "details": "Route /protection/monitor/:id; WatchDrawer posts /api/monitor/watch; the response plan is dry-run only (/api/monitor/respond/plan).",
+              "files": [
+                "web/src/pages/MonitorSession.tsx",
                 "web/src/monitor/"
+              ]
+            },
+            {
+              "id": "web.pages.firewall-drill",
+              "name": "Firewall drill",
+              "kind": "component",
+              "description": "Follows one firewall drill act by act, live or replayed, showing what each layer stopped on the throwaway chain.",
+              "details": "Route /protection/drill/:id; firewall/DrillSession.tsx reads /api/firewall/sessions/:id with its event stream (useDrillFeed).",
+              "files": [
+                "web/src/pages/FirewallDrill.tsx",
+                "web/src/firewall/"
               ]
             },
             {
@@ -1901,12 +2047,132 @@
       "label": "same database"
     },
     {
-      "from": "backend.firewall",
+      "from": "backend.firewall.keys",
       "to": "backend.contracts.firewall",
       "label": "reads guard ABI (contracts/out)"
     },
     {
-      "from": "backend.firewall",
+      "from": "web.pages.guarded-contract",
+      "to": "backend.server.firewall",
+      "label": "REST /api/firewall (polling)"
+    },
+    {
+      "from": "web.pages.firewall-drill",
+      "to": "backend.server.firewall",
+      "label": "SSE /api/firewall/sessions"
+    },
+    {
+      "from": "web.pages.protection",
+      "to": "backend.server.firewall",
+      "label": "POST /api/firewall/drill"
+    },
+    {
+      "from": "web.pages.monitor",
+      "to": "backend.server.monitors",
+      "label": "REST + SSE /api/monitor"
+    },
+    {
+      "from": "backend.server.routes",
+      "to": "backend.server.firewall",
+      "label": "mounts /api/firewall"
+    },
+    {
+      "from": "backend.server.firewall",
+      "to": "backend.firewall.drill",
+      "label": "run_drill"
+    },
+    {
+      "from": "backend.server.firewall",
+      "to": "backend.firewall.screener",
+      "label": "live attest"
+    },
+    {
+      "from": "backend.server.firewall",
+      "to": "backend.firewall.verdicts",
+      "label": "background thread"
+    },
+    {
+      "from": "backend.server.firewall",
+      "to": "backend.firewall.guardian",
+      "label": "background thread"
+    },
+    {
+      "from": "backend.server.firewall",
+      "to": "backend.store",
+      "label": "drill sessions"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.firewall.guard-spec",
+      "label": "guard phase"
+    },
+    {
+      "from": "backend.cli",
+      "to": "backend.firewall",
+      "label": "firewall commands"
+    },
+    {
+      "from": "backend.firewall.drill",
+      "to": "backend.firewall.screener",
+      "label": "polls"
+    },
+    {
+      "from": "backend.firewall.drill",
+      "to": "backend.firewall.verdicts",
+      "label": "polls"
+    },
+    {
+      "from": "backend.firewall.drill",
+      "to": "backend.firewall.guardian",
+      "label": "act 5"
+    },
+    {
+      "from": "backend.firewall.drill",
+      "to": "backend.sandbox.chain",
+      "label": "own Anvil"
+    },
+    {
+      "from": "backend.firewall.screener",
+      "to": "backend.monitor.detectors",
+      "label": "detectors on fork"
+    },
+    {
+      "from": "backend.firewall.verdicts",
+      "to": "backend.monitor.detectors",
+      "label": "block alerts"
+    },
+    {
+      "from": "backend.firewall.guardian",
+      "to": "backend.monitor.watcher",
+      "label": "Monitor alerts"
+    },
+    {
+      "from": "backend.firewall.guardian",
+      "to": "backend.contracts.firewall",
+      "label": "guardianPause"
+    },
+    {
+      "from": "backend.firewall.verdicts",
+      "to": "backend.contracts.firewall",
+      "label": "approveHold / cancelHold"
+    },
+    {
+      "from": "backend.firewall.screener",
+      "to": "evm-rpc",
+      "label": "forks upstream RPC"
+    },
+    {
+      "from": "backend.firewall.guard-spec",
+      "to": "backend.tools.foundry",
+      "label": "forge build + tests"
+    },
+    {
+      "from": "backend.firewall.dev-chain",
+      "to": "backend.contracts.firewall",
+      "label": "deploys demo set"
+    },
+    {
+      "from": "backend.firewall.verdicts",
       "to": "backend.policy",
       "label": "sandbox check"
     },

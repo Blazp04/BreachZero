@@ -251,7 +251,8 @@ class Marketplace:
         return out
 
     # ================================================================== requests
-    def create_request(self, user: Session, body: NewRequest) -> dict:
+    def create_request(self, user: Session, body: NewRequest, demo: bool | None = None) -> dict:
+        """`demo`: opened from the web app in Demo mode (see `server/mode.py`); a fixture always is."""
         ch = self._chain()
         dep, kind = ch.dep, self._escrow_kind()
         escrow = dep.escrow_for(kind)
@@ -300,7 +301,7 @@ class Marketplace:
         req = {
             "id": rid, "title": body.title, "description": body.description, "repo": body.repo, "commit": commit,
             "target": target, "target_chain_id": terms["targetChainId"], "audit_type": body.audit_type,
-            "fixture": fixture.id if fixture else None,
+            "fixture": fixture.id if fixture else None, "demo": bool(fixture or demo),
             "setup_contract": body.setup_contract or (fixture.setup_contract if fixture else ""),
             "target_contract": body.target_contract or (fixture.target_contract if fixture else ""),
             "chain_id": dep.chain_id, "escrow": escrow, "escrow_kind": kind, "onchain_id": None, "create_tx": None,
@@ -357,6 +358,7 @@ class Marketplace:
             "pact": pact.public() if pact and pact.approved else None,
             "disclosure": req.get("disclosure"), "block_time": onchain["block_time"] if onchain else None,
             "created_at": req.get("created_at"), "external": bool(req.get("external")),
+            "demo": bool(req.get("fixture") or req.get("demo")),
         }
 
     def list_requests(self) -> list[dict]:

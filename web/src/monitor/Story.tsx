@@ -10,9 +10,10 @@ import { plural, sevColor } from "../lib/format";
 import { detectorLabel, offset, type Moment, type MonView, type TimedAlert } from "./model";
 import { AlertRow, Detail, FIT, Identity, MiniBlocks, NoAlerts, byRisk, useWalk } from "./parts";
 import { StepTicker } from "./shared";
+import type { Level } from "../protection/parts";
 
-/** `controls`: replay, stop and the session picker, which the page owns. */
-export function Story({ v, controls }: { v: MonView; controls: ReactNode }) {
+/** `controls`: replay, stop and the session picker, which the page owns. `lead`: what comes before the name, such as a way back. */
+export function Story({ v, controls, lead, level }: { v: MonView; controls: ReactNode; lead?: ReactNode; level?: Level }) {
   const moments = [...v.moments].reverse();
   const order = moments.flatMap((m) => [...m.alerts].sort(byRisk));
   const walk = useWalk(order);
@@ -21,7 +22,10 @@ export function Story({ v, controls }: { v: MonView; controls: ReactNode }) {
     <div className={cx("flex flex-col gap-3", FIT)}>
       <section className="shrink-0 rounded-(--radius-card) bg-surface px-7 py-4">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-          <Identity v={v} />
+          <div className="flex min-w-0 items-center gap-3">
+            {lead}
+            <Identity v={v} level={level} />
+          </div>
           {v.blocks.length > 0 && <MiniBlocks v={v} />}
           <SeverityCounts counts={v.counts} />
           <div className="ml-auto flex items-center gap-2">{controls}</div>

@@ -12,7 +12,7 @@ from typing import Literal
 
 import anyio
 import yaml
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from breachzero.sandbox.workspace import ROOT
 from breachzero.server import audits as A
 from breachzero.server import firewall as F
+from breachzero.server import mode as modes
 from breachzero.server import monitors as M
 from breachzero.server.core import EventLog
 from breachzero.store import Store
@@ -197,22 +198,23 @@ def create_app(store: Store | None = None, market=None, firewall: F.FirewallMana
                 "guardrails": [{"title": t, "detail": d} for t, d in GUARDRAILS]}
 
     @app.get("/api/samples")
-    def samples():
-        return A.samples()
+    def samples(request: Request):
+        # The sample contracts are the demo's; production audits start from an uploaded contract.
+        return [] if modes.requested(request) is False else A.samples()
 
     # ------------------------------------------------------------------ audits
     @app.get("/api/runs")
-    def runs():
-        return audits.list()
+    def runs(request: Request):
+        return audits.list(modes.requested(request))
 
     @app.post("/api/runs")
-    def start_run(req: StartAudit):
+    def start_run(req: StartAudit, request: Request):
         if req.mode == "ai" and not ai_configured():
             raise HTTPException(400, "No Anthropic credentials are configured on the server.")
         try:
             run_id = audits.start(sample=req.sample, contracts=[f.model_dump() for f in req.contracts],
                                   tests=[f.model_dump() for f in req.tests], mode=req.mode, depth=req.depth,
-                                  max_iterations=req.max_iterations)
+                                  max_iterations=req.max_iterations, demo=modes.requested(request))
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         return {"run_id": run_id}
@@ -251,8 +253,8 @@ def create_app(store: Store | None = None, market=None, firewall: F.FirewallMana
 
     # ------------------------------------------------------------------ monitoring
     @app.get("/api/monitor/sessions")
-    def sessions():
-        return monitors.list()
+    def sessions(request: Request):
+        return monitors.list(modes.requested(request))
 
     @app.post("/api/monitor/drill")
     def start_drill():
@@ -262,9 +264,10 @@ def create_app(store: Store | None = None, market=None, firewall: F.FirewallMana
             raise HTTPException(409, str(e)) from e
 
     @app.post("/api/monitor/watch")
-    def start_watch(req: StartWatch):
+    def start_watch(req: StartWatch, request: Request):
         try:
-            return {"id": monitors.start_watch(req.rpc, [c.model_dump() for c in req.contracts])}
+            return {"id": monitors.start_watch(req.rpc, [c.model_dump() for c in req.contracts],
+                                               demo=modes.requested(request))}
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
 

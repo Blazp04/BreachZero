@@ -239,34 +239,3 @@ export function reduceDrill(prev: DrillState, ev: BzEvent): DrillState {
       return s; // monitor.block and anything newer than this page
   }
 }
-
-/* ------------------------------------------------------------------ what a step shows */
-/**
- * A step's items grouped for the page. Transactions that ran the same call against both twins
- * stand side by side; the rest follow one another in the order they happened.
- */
-export type Block =
-  | { kind: "twins"; key: string; open: DrillTx[]; guarded: DrillTx[] }
-  | { kind: "txs"; key: string; txs: DrillTx[] }
-  | { kind: "item"; key: string; item: Exclude<Item, TxItem> };
-
-export function blocksOf(step: StepView): Block[] {
-  const out: Block[] = [];
-  let run: DrillTx[] = [];
-  const flush = () => {
-    if (!run.length) return;
-    const open = run.filter((t) => t.twin === "open"), guarded = run.filter((t) => t.twin === "guarded");
-    const key = `t${out.length}`;
-    out.push(open.length && guarded.length && open.length + guarded.length === run.length ? { kind: "twins", key, open, guarded } : { kind: "txs", key, txs: run });
-    run = [];
-  };
-  for (const item of step.items) {
-    if (item.kind === "tx") run.push(item.tx);
-    else {
-      flush();
-      out.push({ kind: "item", key: `i${item.seq}`, item });
-    }
-  }
-  flush();
-  return out;
-}

@@ -5,13 +5,16 @@ import { Link, useNavigate } from "react-router-dom";
 import { Choice, FileDrop, Step, type Upload as UploadFile } from "../components/form";
 import { Button, CodeBlock, ErrorNote, Skeleton, cx } from "../components/ui";
 import { api, useApi, type RunMode, type Sample, type SystemInfo } from "../lib/api";
+import { useDemoMode } from "../lib/mode";
 
 
 export default function NewAudit() {
   const nav = useNavigate();
-  const samples = useApi<Sample[]>("/api/samples");
+  // The sample contracts and their scripted playbook are the demo's. In production an audit starts from an upload.
+  const { demo } = useDemoMode();
+  const samples = useApi<Sample[]>(demo ? "/api/samples" : null);
   const sys = useApi<SystemInfo>("/api/system");
-  const [source, setSource] = useState<string>("community-vault"); // sample id or "upload"
+  const [source, setSource] = useState<string>(demo ? "community-vault" : "upload"); // sample id or "upload"
   const [contracts, setContracts] = useState<UploadFile[]>([]);
   const [tests, setTests] = useState<UploadFile[]>([]);
   const [mode, setMode] = useState<RunMode | null>(null);
@@ -23,12 +26,12 @@ export default function NewAudit() {
 
   const sample = samples.data?.find((s) => s.id === source) ?? null;
   const aiReady = !!sys.data?.ai.configured;
-  const playbook = !!sample?.has_playbook;
+  const playbook = demo && !!sample?.has_playbook;
   const available: Record<RunMode, boolean> = { ai: aiReady, scripted: playbook, tools: true };
 
   // Pick the richest mode that can actually run, and move off a mode that stops being available.
   useEffect(() => {
-    if (!sys.data || !samples.data) return;
+    if (!sys.data || (demo && !samples.data)) return;
     if (mode === null || !available[mode]) setMode(aiReady ? "ai" : playbook ? "scripted" : "tools");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sys.data, samples.data, source]);
@@ -61,7 +64,7 @@ export default function NewAudit() {
       <p className="mt-1 mb-8 text-[13.5px] text-muted">The contract is built, deployed and attacked on a local sandbox chain. Nothing leaves this machine except calls to the model when AI agents are on.</p>
 
       <Step n={1} title="Contract">
-        {!samples.data ? (
+        {!demo ? null : !samples.data ? (
           <div className="grid grid-cols-3 gap-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[104px] rounded-xl" />)}</div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -77,7 +80,7 @@ export default function NewAudit() {
         )}
         <AnimatePresence initial={false} mode="wait">
           {source === "upload" ? (
-            <motion.div key="up" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <motion.div key="up" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={cx("grid grid-cols-1 gap-3 sm:grid-cols-2", demo && "mt-4")}>
               <FileDrop label="Contracts" hint="Vault.sol" files={contracts} onChange={setContracts} required />
               <FileDrop label="Intended-behaviour tests" hint="Vault.t.sol, optional" files={tests} onChange={setTests} />
             </motion.div>
@@ -93,19 +96,21 @@ export default function NewAudit() {
       </Step>
 
       <Step n={2} title="Who does the work">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className={cx("grid grid-cols-1 gap-3", demo ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
           <Choice
             selected={mode === "ai"} disabled={!aiReady} onClick={() => setMode("ai")} title="AI agents"
             note={!aiReady ? "Set ANTHROPIC_API_KEY on the server to enable" : undefined}
           >
             Claude audits the contract, proves each finding with a test, fixes the source and re-audits the fix.
           </Choice>
-          <Choice
-            selected={mode === "scripted"} disabled={!playbook} onClick={() => setMode("scripted")} title="Scripted playbook"
-            note={!playbook ? "Only for the CommunityVault sample" : undefined}
-          >
-            Agent steps written in advance for this sample. Every build, tool run, test and evidence check is real. No API key.
-          </Choice>
+          {demo && (
+            <Choice
+              selected={mode === "scripted"} disabled={!playbook} onClick={() => setMode("scripted")} title="Scripted playbook"
+              note={!playbook ? "Only for the CommunityVault sample" : undefined}
+            >
+              Agent steps written in advance for this sample. Every build, tool run, test and evidence check is real. No API key.
+            </Choice>
+          )}
           <Choice selected={mode === "tools"} onClick={() => setMode("tools")} title="Tools only">
             Slither, Mythril and your tests. Results are listed as suspected: nothing is validated or fixed.
           </Choice>
@@ -126,7 +131,7 @@ export default function NewAudit() {
             ))}
           </div>
           <span className="text-[13px] text-muted">
-            {depth === "quick" ? "Fuzzing 10s and Mythril 30s per version. About two minutes for a sample." : `Fuzzing ${std.fuzz}s and Mythril ${std.myth}s per version, from config/acceptance.yaml.`}
+            {depth === "quick" ? `Fuzzing 10s and Mythril 30s per version.${demo ? " About two minutes for a sample." : ""}` : `Fuzzing ${std.fuzz}s and Mythril ${std.myth}s per version, from config/acceptance.yaml.`}
           </span>
         </div>
         {mode !== "tools" && (

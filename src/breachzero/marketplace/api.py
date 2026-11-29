@@ -26,6 +26,7 @@ from breachzero.marketplace.chain import ChainError
 from breachzero.marketplace.permissions import PermissionDenied
 from breachzero.marketplace.service import MarketError, Marketplace, NewRequest, PactIn
 from breachzero.marketplace.zkprove import env_summary
+from breachzero.server import mode as modes
 
 
 class VerifyIn(BaseModel):
@@ -137,12 +138,15 @@ def mount(app: FastAPI, market: Marketplace) -> None:
 
     # ------------------------------------------------------------------ public
     @router.get("/api/market/config")
-    def config():
-        return call(market.config)
+    def config(request: Request):
+        out = call(market.config)
+        if modes.requested(request) is False:
+            out = {**out, "fixtures": []}     # the fixtures are the demo's contracts
+        return out
 
     @router.get("/api/market/requests")
-    def requests():
-        return call(market.list_requests)
+    def requests(request: Request):
+        return modes.only(call(market.list_requests), modes.requested(request), modes.request_is_demo)
 
     @router.get("/api/market/requests/{rid}")
     def request_detail(rid: str, session: Session | None = Depends(optional_user)):
@@ -182,8 +186,8 @@ def mount(app: FastAPI, market: Marketplace) -> None:
 
     # ------------------------------------------------------------------ requests (signed in)
     @router.post("/api/market/requests")
-    def create_request(body: NewRequest, session: Session = Depends(writer)):
-        return call(market.create_request, session, body)
+    def create_request(body: NewRequest, request: Request, session: Session = Depends(writer)):
+        return call(market.create_request, session, body, demo=modes.requested(request))
 
     @router.post("/api/market/requests/{rid}/confirm")
     def confirm_request(rid: str, body: TxIn, session: Session = Depends(writer)):

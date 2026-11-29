@@ -68,6 +68,10 @@ function RequestForm({ config, chain }: { config: MarketConfig; chain: ChainConf
   const [draft, setDraft] = useState<CreateRequestResponse | null>(null);
 
   const fixture = fixtures.find((f) => f.id === repoChoice) ?? null;
+  // The fixtures are the demo's: when Demo mode flips they come and go with the configuration.
+  useEffect(() => {
+    if (repoChoice !== OTHER && !fixture) setRepoChoice(fixtures[0]?.id ?? OTHER);
+  }, [repoChoice, fixture, fixtures]);
   const demoTarget = chain.demo_target ?? "";
 
   // The demonstration fixture has a deployed target on the local chain: offer it.

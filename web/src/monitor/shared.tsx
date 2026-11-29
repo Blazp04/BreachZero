@@ -1,9 +1,12 @@
 /** The session's identity, the live narration, and the sections of an alert's detail. */
 import { AnimatePresence, motion } from "motion/react";
-import { Terminal } from "lucide-react";
+import { ArrowUpRight, Terminal } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button, ErrorNote, Field, Pill, cx } from "../components/ui";
-import { api, type Alert, type ResponsePlan, type Severity } from "../lib/api";
+import { api, useApi, type Alert, type ResponsePlan, type Severity } from "../lib/api";
+import type { FirewallStatus } from "../firewall/types";
+import { guardPath } from "../protection/paths";
 import { exactTime, relTime, sevColor, shortAddr } from "../lib/format";
 import type { MonView, Step } from "./model";
 
@@ -119,8 +122,40 @@ export function AlertEvidence({ alert }: { alert: Alert }) {
   );
 }
 
-/** Plans a pause of the contract. The web app never sends it. */
-export function AlertRespond({ alert, sandbox }: { alert: Alert; sandbox: boolean }) {
+/**
+ * What can be done about the alert. A contract that is a guard of the attached deployment has its
+ * own answer: the guardian decides on a pause of one scope. Any other contract gets a plan for
+ * pause(), which the web app never sends.
+ */
+export function AlertRespond({ alert, sandbox, drill = false }: { alert: Alert; sandbox: boolean; drill?: boolean }) {
+  // A drill ran on a chain of its own that is gone now: an address there says nothing about the attached deployment.
+  const fw = useApi<FirewallStatus>(drill ? null : "/api/firewall/status");
+  const dep = fw.data?.attached ? fw.data.deployment : null;
+  const guard = dep && dep.chain_id === alert.chain_id ? dep.guards.find((g) => g.address.toLowerCase() === alert.contract.toLowerCase()) : undefined;
+  if (guard) return <GuardedRespond name={guard.name} address={guard.address} />;
+  return <PlanPause alert={alert} sandbox={sandbox} />;
+}
+
+function GuardedRespond({ name, address }: { name: string; address: string }) {
+  return (
+    <div className="rounded-xl border border-line px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[13.5px] font-semibold">Respond: {name} is guarded</div>
+          <div className="max-w-[60ch] text-[12.5px] leading-snug text-muted">
+            Its guardian decides on alerts like this one itself, and can only pause one scope, such as withdrawals, for a bounded time. Its timeline shows what it did.
+          </div>
+        </div>
+        <Link to={guardPath(address)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-line-strong bg-surface px-3 text-[12.5px] font-semibold hover:border-ink">
+          Open {name} <ArrowUpRight size={13} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Plans a pause of the whole contract. The web app never sends it. */
+function PlanPause({ alert, sandbox }: { alert: Alert; sandbox: boolean }) {
   const [plan, setPlan] = useState<ResponsePlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -142,6 +177,7 @@ export function AlertRespond({ alert, sandbox }: { alert: Alert; sandbox: boolea
         <div>
           <div className="text-[13.5px] font-semibold">Respond: pause the contract</div>
           <div className="text-[12.5px] text-muted">Plans the call. Nothing is sent from the web app.</div>
+          <div className="mt-1 max-w-[60ch] text-[12px] leading-snug text-faint">pause() stops every function until someone unpauses it. A guarded contract pauses one scope, for a bounded time, instead.</div>
         </div>
         <Button size="sm" icon={<Terminal size={13} />} onClick={makePlan} disabled={!!plan}>Plan pause()</Button>
       </div>
@@ -163,13 +199,13 @@ export function AlertRespond({ alert, sandbox }: { alert: Alert; sandbox: boolea
 }
 
 /** Everything known about one alert, top to bottom. */
-export function AlertBody({ alert, sandbox }: { alert: Alert; sandbox: boolean }) {
+export function AlertBody({ alert, sandbox, drill }: { alert: Alert; sandbox: boolean; drill?: boolean }) {
   return (
     <>
       <AlertStory alert={alert} />
       <AlertEvidence alert={alert} />
       <AlertSteps alert={alert} />
-      <AlertRespond alert={alert} sandbox={sandbox} />
+      <AlertRespond alert={alert} sandbox={sandbox} drill={drill} />
     </>
   );
 }
