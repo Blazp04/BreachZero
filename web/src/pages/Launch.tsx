@@ -70,7 +70,8 @@ export default function Launch() {
     !!repoName && check.state !== "missing" && check.state !== "checking" && !(check.state === "found" && check.solFiles === -1);
   const fundingOk = funding === "self" || (funding === "community" && goal >= 50);
 
-  const canGo: Record<Screen, boolean> = { start: true, wallet: !!wallet.address && wallet.signedIn, repo: codeOk, brief: true, funding: fundingOk, done: false };
+  const repoOk = !!repoName && check.state !== "missing";
+  const canGo: Record<Screen, boolean> = { start: repoOk, wallet: !!wallet.address && wallet.signedIn, repo: codeOk, brief: true, funding: fundingOk, done: false };
 
   function go(to: Screen) {
     setDir(ORDER.indexOf(to) >= ORDER.indexOf(screen) ? 1 : -1);
@@ -146,7 +147,7 @@ export default function Launch() {
   const codeLabel = (check.state === "found" ? `${check.fullName} @ ${check.branch}${folder && folderOk ? ` · ${folder}/` : ""}` : repoName ?? "");
   const heroCtx: HeroCtx = {
     repo, setRepo: (v) => { setRepo(v); setBranch(""); setFolder(""); }, check, funding, setFunding, goal, setGoal, contact, setContact,
-    projectName, next, back, fundingOk, opening, openError,
+    projectName, next, back, fundingOk, repoOk, opening, openError,
   };
   const answers: { at: Screen; label: ReactNode }[] = [];
   if (wallet.address && ORDER.indexOf(screen) > 1) answers.push({ at: "wallet", label: <span className="font-mono">{shortAddress(wallet.address)}</span> });

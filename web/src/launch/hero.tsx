@@ -20,6 +20,8 @@ export type HeroCtx = {
   funding: Funding; setFunding: (f: "self" | "community") => void;
   goal: number; setGoal: (n: number) => void; contact: string; setContact: (s: string) => void;
   projectName: string; next: () => void; back: () => void; fundingOk: boolean;
+  /** The repo field holds an org/repo that GitHub has not said is missing. */
+  repoOk: boolean;
   /** Opening the campaign on the escrow: the step it is on, and why it failed. */
   opening?: string | null; openError?: string | null;
 };
@@ -66,8 +68,9 @@ function CommandBar({ ctx }: { ctx: HeroCtx }) {
   return (
     <div className="flex w-full max-w-[600px] flex-col items-center gap-3">
       <div className={BAR}>
-        <div className="flex h-12 min-w-0 flex-1 items-center">
-          <span className="pl-4 font-mono text-[14px] text-faint">github.com/</span>
+        {/* The whole field is the label: a click anywhere in it, the prefix included, starts typing. */}
+        <label className="flex h-12 min-w-0 flex-1 cursor-text items-center">
+          <span className="pl-4 font-mono text-[14px] text-faint select-none">github.com/</span>
           <input
             spellCheck={false} value={ctx.repo} placeholder="org/repo" aria-label="GitHub repository"
             onChange={(e) => ctx.setRepo(cleanRepo(e.target.value))}
@@ -75,8 +78,8 @@ function CommandBar({ ctx }: { ctx: HeroCtx }) {
           />
           {ctx.check.state === "checking" && <LoaderCircle size={16} className="mr-2 animate-spin text-muted" />}
           {ctx.check.state === "found" && <span className="mr-2 flex size-5 items-center justify-center rounded-full bg-ink text-on-ink"><Check size={11} strokeWidth={3} /></span>}
-        </div>
-        <button onClick={ctx.next} className={GO}>Start <ArrowRight size={16} /></button>
+        </label>
+        <button onClick={ctx.next} disabled={!ctx.repoOk} title={ctx.repoOk ? undefined : "Enter a public GitHub repository first"} className={GO}>Start <ArrowRight size={16} /></button>
       </div>
       <Link to="/c/demo" viewTransition className="inline-flex items-center gap-1 text-[13px] font-medium text-muted underline-offset-4 hover:text-ink hover:underline">
         or see a campaign first <ArrowUpRight size={14} />
