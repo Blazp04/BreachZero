@@ -95,7 +95,7 @@ export function requestToCampaign(d: RequestDetail): Campaign {
   const isUrl = /^https?:\/\//.test(d.repo);
   const target = d.target && !/^0x0{40}$/i.test(d.target) ? d.target : null;
   const source: Source = isUrl || !target
-    ? { kind: "github", repo: d.repo, branch: d.commit ?? "" }
+    ? { kind: "github", repo: d.repo, branch: /^[0-9a-f]{40}$/i.test(d.commit ?? "") ? d.commit!.slice(0, 7) : (d.commit ?? "") }
     : { kind: "address", chain: `chain ${d.target_chain_id ?? d.chain_id}`, address: target };
   return {
     id: d.id,
