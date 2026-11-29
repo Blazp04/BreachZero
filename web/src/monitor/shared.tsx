@@ -38,7 +38,7 @@ export function StepTicker({ step }: { step: Step | null }) {
       {step && (
         <motion.div key="step" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
           <div className="flex items-center gap-3 pt-3">
-            <span className={cx("inline-flex h-[22px] shrink-0 items-center rounded-[6px] px-2 text-[11.5px] font-semibold whitespace-nowrap", step.phase === "suspicious" ? "bg-signal text-on-status" : "bg-ink text-on-ink")}>
+            <span className={cx("inline-flex h-[22px] shrink-0 items-center rounded-[6px] px-2 text-[11.5px] font-semibold whitespace-nowrap", step.phase === "suspicious" ? "bg-bad text-on-status" : "bg-ink text-on-ink")}>
               {phaseLabel[step.phase]}
             </span>
             <div className="relative h-[22px] min-w-0 flex-1 overflow-hidden">

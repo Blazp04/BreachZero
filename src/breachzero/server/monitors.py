@@ -174,7 +174,9 @@ class MonitorManager:
 
     def list(self) -> list[dict]:
         self.sync_from_disk()
-        out = [self._live(m) for m in self.store.sessions()]
+        # The table also holds the firewall's drill sessions (ids `firewall-drill-...`); they have
+        # their own list under /api/firewall and are not monitoring sessions.
+        out = [self._live(m) for m in self.store.sessions() if _ID.fullmatch(m["id"])]
         return sorted(out, key=lambda s: s["id"].split("-", 2)[2], reverse=True)
 
     def detail(self, sid: str) -> dict | None:

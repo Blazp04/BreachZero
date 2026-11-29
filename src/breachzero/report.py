@@ -35,7 +35,44 @@ def _context(r: AuditReport, diff: str, ws, eng) -> dict:
     return dict(r=r, findings=findings, counts=counts, status_counts=status_counts, diff=diff,
                 test_sources=test_sources, tool_findings=list(eng.tool_findings.values()),
                 final=r.iterations[-1] if r.iterations else None, tools_used=tools_used,
-                remediation=eng.remediation, coverage=eng.coverage_notes, all_runs=all_runs)
+                remediation=eng.remediation, coverage=eng.coverage_notes, all_runs=all_runs,
+                guard=_guard_view(r.guard))
+
+
+_GUARD_RESULT = {"blocked": ("Blocked", "ok"), "not_blocked": ("Not blocked", "bad"), "inconclusive": ("Inconclusive", "warn"),
+                 "passes": ("Passes", "ok"), "broken_by_guard": ("Broken by the guard", "bad"),
+                 "failed_otherwise": ("Failed for another reason", "warn")}
+_GUARD_STATUS = {"validated": ("Validated", "ok"), "rejected": ("Rejected", "bad"), "unvalidated": ("Not validated", "info")}
+
+
+def _guard_view(g: dict | None) -> dict | None:
+    """The firewall guard section: the spec as it is, plus the few values a reader needs formatted."""
+    if not g:
+        return None
+    from breachzero.firewall.spec import WEI_FIELDS, show_limit
+
+    def shown(limit: dict) -> str:
+        name, v = limit["field"], limit["value"]
+        if name in WEI_FIELDS:
+            return show_limit(name, v)      # a ceiling of zero reads "none", not "0"
+        if isinstance(v, bool):
+            return "on" if v else "off"
+        if name.endswith("Bps"):
+            return f"{v / 100:g}%" if v else "off"
+        return f"{v:,} s"
+
+    m = g.get("measurement")
+    label = lambda row: dict(row, label=_GUARD_RESULT[row["result"]][0], tone=_GUARD_RESULT[row["result"]][1])
+    short = lambda test: test.split("/")[-1]
+    return dict(
+        g=g, m=m,
+        limits=[dict(l, shown=shown(l)) for l in (g.get("limits") or {}).get("config", [])],
+        invariants=[dict(i, label=_GUARD_STATUS[i["status"]][0], tone=_GUARD_STATUS[i["status"]][1])
+                    for i in g.get("invariants", [])],
+        exploits=[dict(label(x), short=short(x["test"])) for x in (m or {}).get("exploit_tests", [])],
+        functional=[dict(label(x), short=short(x["test"])) for x in (m or {}).get("functional_tests", [])],
+        others=[dict(x, short=short(x["test"])) for x in (m or {}).get("other_security_tests", [])],
+        count=f"{m['exploits']['blocked']}/{m['exploits']['total']}" if m and m["exploits"].get("total") else "")
 
 
 MD = """\
@@ -107,6 +144,69 @@ Iterations: {{ r.iterations|length }} · Tools used: {{ tools_used|join(', ') }}
 {{ diff }}
 ```
 {% endif %}
+{% if guard %}{% set g = guard.g %}{% set m = guard.m %}
+## Firewall guard
+Layer 1 of the BreachZero contract firewall: what this audit hands to the on-chain guard, and what replaying the
+audit's own tests against the guarded, still-vulnerable original measured.{% if g.contract %} Contract `{{ g.contract.name }}`
+({{ g.contract.file }}, version {{ g.contract.version }}, sha256 `{{ g.contract.source_sha256[:12] }}`).{% endif %}{% if g.artifacts %} Files:{% for k, v in g.artifacts.items() %} `{{ v }}`{% endfor %}.{% endif %}
+
+{% if g.status != 'generated' %}> **{{ 'The contract was not instrumented' if g.status == 'refused' else 'The guard was not generated' }}:** {{ g.reason }}
+> Nothing was replayed against a guarded contract.
+{% endif %}{% if m %}> **Replay result:** {{ m.summary }}
+>
+> **What was measured:** {{ m.measured }}
+
+### Replay of the audit's exploit tests (guard on, original code)
+{% if guard.exploits %}| Finding | Test | Result | What happened with the guard on |
+|---|---|---|---|
+{% for x in guard.exploits %}| {{ x.finding or '' }} | `{{ x.short }}` | {{ x.label }} | {{ x.how|cell }}.{% if x.covered_by %} Which layer would cover it: {{ x.covered_by|cell }}{% endif %} |
+{% endfor %}{% else %}No exploit test was replayed: the audit confirmed no finding with a regression test.
+{% endif %}
+### Intended-behaviour tests with the guard on
+{% if guard.functional %}| Test | Result | Detail |
+|---|---|---|
+{% for x in guard.functional %}| `{{ x.short }}` | {{ x.label }} | {{ (x.detail or '')|cell }} |
+{% endfor %}{% else %}There are no intended-behaviour tests.
+{% endif %}{% if guard.others %}
+Security tests that are not the regression test of a confirmed finding (listed, not counted):
+{% for x in guard.others %}- `{{ x.short }}`: without the guard {{ x.without_guard|cell }}; with the guard {{ x.with_guard|cell }}.
+{% endfor %}{% endif %}{% if m.gas %}
+### Gas (median per call, original against guarded)
+| Function | Original | Guarded | Overhead |
+|---|---|---|---|
+{% for x in m.gas.functions %}| `{{ x.function }}` | {{ x.original }} | {{ x.guarded }} | {{ '%+d'|format(x.overhead) }} |
+{% endfor %}
+{{ m.gas.note }}{% if m.gas.runtime_size_guarded %} Runtime code: {{ m.gas.runtime_size_original }} bytes originally, {{ m.gas.runtime_size_guarded }} bytes guarded.{% endif %}
+{% endif %}
+### Caveats of the replay
+{% for c in m.caveats %}- {{ c }}
+{% endfor %}{% endif %}
+### How the guard treats each function
+| Function | Class | Scope | Guarded | Attestation in production | Why |
+|---|---|---|---|---|---|
+{% for f in g.functions %}| `{{ f.signature }}` | {{ f.class }} | {{ f.scope or '' }} | {{ 'yes' if f.guarded else 'no' }} | {{ 'always' if f.attestation_gated else '' }} | {{ f.reason|cell }} |
+{% endfor %}
+### Limits
+{{ g.limits.calibration }}
+
+| Limit | Value | How it was chosen |
+|---|---|---|
+{% for l in guard.limits %}| {{ l.field }} | {{ l.shown }} | {{ l.how|cell }} |
+{% endfor %}
+### Invariants
+{% if guard.invariants %}| Id | Status | Condition | Captured before the call | Proposed by | Note |
+|---|---|---|---|---|---|
+{% for i in guard.invariants %}| `{{ i.id }}` | {{ i.label }} | `{{ i.condition|cell }}` | {% for c in i.captures %}`{{ c.name }}` = `{{ c.expression|cell }}`{{ ', ' if not loop.last }}{% endfor %} | {{ i.proposed_by|join(', ') }} | {{ i.description|cell }}{% if i.reason %} {{ 'Rejected' if i.status == 'rejected' else 'Not validated' }}: {{ i.reason|cell }}.{% endif %} |
+{% endfor %}{% else %}No candidate invariant was proposed.
+{% endif %}{% if g.findings %}
+How each confirmed finding fed the spec:
+{% for f in g.findings %}- {{ f.id }} ({{ f.category }}): {{ f.treatment }}
+{% endfor %}{% endif %}
+Hold path: {{ g.hold_path.note }}
+
+Notes on the spec:
+{% for n in g.notes %}- {{ n }}
+{% endfor %}{% endif %}
 ## Tests and tools executed
 | Tool | Duration (s) | Result |
 |---|---|---|
@@ -364,6 +464,8 @@ def rerender_html(run_dir: Path, template: Path | None = None, out_name: str = "
 
 def write_all(r: AuditReport, run_dir: Path, diff: str, ws, eng) -> None:
     env = Environment(autoescape=False, trim_blocks=False)
+    # A table cell cannot hold a pipe or a line break; Solidity conditions are full of `||`.
+    env.filters["cell"] = lambda text: str(text).replace("|", "\\|").replace("\n", " ")
     ctx = _context(r, diff, ws, eng)
     (run_dir / "report.json").write_text(r.model_dump_json(indent=2))
     (run_dir / "report.md").write_text(env.from_string(MD).render(**ctx))

@@ -1,5 +1,5 @@
 /** A small round avatar coloured from a wallet address. */
-import { addressHue } from "../lib/wallet";
+import { addressHue } from "../lib/publicWallet";
 
 export function AddressDot({ address, size = 18 }: { address: string; size?: number }) {
   const h = addressHue(address);

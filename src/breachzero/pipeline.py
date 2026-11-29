@@ -36,6 +36,9 @@ DEFAULT_ACCEPTANCE = {
     "require_reaudit": True,              # a fresh AI re-audit of the final version must find nothing new
     "fuzzing": {"echidna": True, "medusa": True, "budget_seconds": 60},
     "mythril": {"enabled": True, "timeout_seconds": 120},
+    # After the audit: generate the firewall guard spec and replay the exploit tests against the
+    # guarded original. It never changes the audit result; switch it off to skip the phase.
+    "guard": {"enabled": True},
 }
 
 
@@ -353,7 +356,46 @@ class AuditPipeline:
             self._phase("remediate", "done", detail=(rec.remediation_summary or "")[:240])
             self.eng.iteration += 1
 
+        self._guard()
         return self._finalize()
+
+    def _guard(self) -> None:
+        """Firewall layer 1: guard spec plus the replay of the audit's exploit tests against the guarded original.
+
+        Needs no model and no chain, so it runs in every mode. It can only add to the report: whatever
+        goes wrong here becomes a limitation line and the audit result stays as it is.
+        """
+        enabled = (self.cfg.acceptance.get("guard") or {}).get("enabled", True)
+        if enabled:
+            self._phase("guard", "started")
+        mode = "tools" if not self.cfg.use_ai else ("scripted" if self.cfg.agent_label else "ai")
+        try:
+            from breachzero.firewall import generate as guardgen
+
+            if not enabled:
+                guardgen.discard_scratch(self.run_dir)     # rules the agent proposed were still checked somewhere
+                return
+            spec = guardgen.generate_guard(run_dir=self.run_dir, ws=self.ws, run_id=self.run_id, mode=mode,
+                                           findings=list(self.eng.findings.values()), rules=self.eng.guard_proposals,
+                                           prefer=[p.stem for p in self.cfg.contracts])
+        except Exception as e:  # the guard phase must never fail an audit
+            if not enabled:
+                return
+            error = f"{type(e).__name__}: {e}"[:400]
+            self.report.limitations.append(f"Firewall guard: the guard spec could not be generated ({error}).")
+            events.emit("guard.spec", iteration=self.eng.iteration, spec=None, error=error)
+            self._phase("guard", "failed", detail=error[:240])
+            return
+        self.report.guard = spec.to_dict()
+        if spec.status != "generated":
+            self.report.limitations.append(
+                f"Firewall guard: {'the contract was not instrumented' if spec.status == 'refused' else 'the replay did not run'}"
+                f" ({spec.reason}). No exploit test was replayed against a guarded contract.")
+        events.emit("guard.spec", iteration=self.eng.iteration, spec=self.report.guard,
+                    error=None if spec.status == "generated" else spec.reason)
+        detail = spec.measurement.summary if spec.measurement else f"{spec.status}: {spec.reason}"
+        console.print(f"firewall guard: {detail}")
+        self._phase("guard", "done" if spec.status == "generated" else "failed", detail=detail[:240])
 
     def _ai_audit(self, it: int, rec: IterationRecord, build_log: str) -> bool:
         tf = [t for t in self.eng.tool_findings.values() if t.severity in ("High", "Medium")]

@@ -31,7 +31,12 @@ How to work
    fuzzer can call, and declares boolean properties named echidna_*. Run it with
    `run_echidna` and `run_medusa`. Foundry invariant_* tests in test/fuzz/ also count.
    The harness becomes part of the acceptance suite for every later version.
-7. Call `finish_audit` with an honest summary, what you covered, and residual risks.
+7. Optionally propose rules for the on-chain guard with `propose_guard_rule`: an invariant
+   that must hold after every call (e.g. "the fee recipient only changes when the owner
+   called"), as one Solidity boolean expression, with the values it needs captured before
+   the call. The harness checks each rule against the intended-behaviour tests and tells
+   you if it was rejected. You only add candidates; limits and validation are not yours.
+8. Call `finish_audit` with an honest summary, what you covered, and residual risks.
 
 Security regression test convention (important)
 - The test asserts the SAFE, intended behaviour. It therefore FAILS while the bug exists

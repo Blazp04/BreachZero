@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "threadId": "706c144c-add6-4fef-a885-c97707aecf13",
+  "screenId": "demo-proof",
+  "chosen": null,
+  "variants": [
+    {
+      "id": "ledger",
+      "label": "Tablica nalaz → dokaz",
+      "description": "One white table with a row per finding (finding, its exploit test, a red FAIL stamp) and the forge command and suite result in a black footer.",
+      "route": "/?variant=ledger#10"
+    },
+    {
+      "id": "verdict",
+      "label": "Presuda 4/4",
+      "description": "Black slide with a huge 4/4 and the caption 'nalaza srušilo ugovor' on the left, and the terminal on the right where each FAIL line carries its finding.",
+      "route": "/?variant=verdict#10"
+    },
+    {
+      "id": "cards",
+      "label": "Tvrdnja i dokaz",
+      "description": "Four cards side by side, each with the claim (finding) in white on top and the proof (exploit test, big red FAIL) in black below.",
+      "route": "/?variant=cards#10"
+    }
+  ]
+}

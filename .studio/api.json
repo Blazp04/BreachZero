@@ -1,0 +1,1499 @@
+{
+  "version": 1,
+  "baseUrl": "http://localhost:8000",
+  "endpoints": [
+    {
+      "id": "GET /api/health",
+      "method": "GET",
+      "path": "/api/health",
+      "summary": "Pings the database and reports which backend is in use.",
+      "tag": "system",
+      "file": "src/breachzero/server/app.py",
+      "response": [
+        {
+          "name": "ok",
+          "type": "boolean",
+          "required": true
+        },
+        {
+          "name": "database",
+          "type": "string",
+          "required": true,
+          "description": "Database backend name"
+        }
+      ]
+    },
+    {
+      "id": "GET /api/system",
+      "method": "GET",
+      "path": "/api/system",
+      "summary": "Installed analysis tools, acceptance criteria, depth presets, AI configuration and guardrails.",
+      "tag": "system",
+      "file": "src/breachzero/server/app.py",
+      "response": [
+        {
+          "name": "tools",
+          "type": "{ binary: string; name: string; role: string; installed: boolean; version: string | null }[]",
+          "required": true
+        },
+        {
+          "name": "acceptance",
+          "type": "object",
+          "required": true,
+          "description": "Parsed config/acceptance.yaml"
+        },
+        {
+          "name": "depths",
+          "type": "Record<'quick' | 'standard', object>",
+          "required": true,
+          "description": "Per-iteration budget overrides per depth"
+        },
+        {
+          "name": "ai",
+          "type": "{ configured: boolean; model: string }",
+          "required": true
+        },
+        {
+          "name": "market_ai",
+          "type": "LLMDescription",
+          "required": true,
+          "description": "Marketplace model settings: { provider; vendor; endpoint; model; task_models; configured; local; streaming; tool_calling; structured_output } or { configured: false; error }"
+        },
+        {
+          "name": "guardrails",
+          "type": "{ title: string; detail: string }[]",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "GET /api/samples",
+      "method": "GET",
+      "path": "/api/samples",
+      "summary": "Lists the bundled sample contracts that can be audited.",
+      "tag": "system",
+      "file": "src/breachzero/server/app.py",
+      "response": [
+        {
+          "name": "[]",
+          "type": "{ id: string; name: string; file: string; summary: string; note: string; lines: number; source: string; has_tests: boolean; has_playbook: boolean }[]",
+          "required": true,
+          "description": "Bare JSON array"
+        }
+      ]
+    },
+    {
+      "id": "GET /api/openapi.json",
+      "method": "GET",
+      "path": "/api/openapi.json",
+      "summary": "FastAPI-generated OpenAPI schema of the API.",
+      "tag": "system",
+      "file": "src/breachzero/server/app.py"
+    },
+    {
+      "id": "GET /api/docs",
+      "method": "GET",
+      "path": "/api/docs",
+      "summary": "FastAPI-generated Swagger UI for the API.",
+      "tag": "system",
+      "file": "src/breachzero/server/app.py"
+    },
+    {
+      "id": "GET /api/runs",
+      "method": "GET",
+      "path": "/api/runs",
+      "summary": "Lists audit runs newest first, importing runs found on disk.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "response": [
+        {
+          "name": "[]",
+          "type": "RunSummary[]",
+          "required": true,
+          "description": "Bare JSON array; run meta (run_id, target, mode, depth, sample, status, started_at, finished_at, accepted, error) merged with the run digest and has_events"
+        }
+      ]
+    },
+    {
+      "id": "POST /api/runs",
+      "method": "POST",
+      "path": "/api/runs",
+      "summary": "Starts an audit run on a sample or on uploaded contracts.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "body": [
+          {
+            "name": "sample",
+            "type": "string | null",
+            "required": false,
+            "description": "Sample id"
+          },
+          {
+            "name": "contracts",
+            "type": "{ name: string; content: string }[]",
+            "required": false
+          },
+          {
+            "name": "tests",
+            "type": "{ name: string; content: string }[]",
+            "required": false
+          },
+          {
+            "name": "mode",
+            "type": "'ai' | 'scripted' | 'tools'",
+            "required": false,
+            "description": "Default 'tools'; 'ai' returns 400 without Anthropic credentials"
+          },
+          {
+            "name": "depth",
+            "type": "'quick' | 'standard'",
+            "required": false,
+            "description": "Default 'quick'"
+          },
+          {
+            "name": "max_iterations",
+            "type": "number | null",
+            "required": false,
+            "description": "1 to 5"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "run_id",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "GET /api/runs/:run_id",
+      "method": "GET",
+      "path": "/api/runs/:run_id",
+      "summary": "Full detail of one audit run.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "run_id",
+            "type": "string",
+            "required": true,
+            "description": "YYYYMMDD-HHMMSS-xxxxxx"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "summary",
+          "type": "RunSummary",
+          "required": true
+        },
+        {
+          "name": "report",
+          "type": "Report | null",
+          "required": true
+        },
+        {
+          "name": "versions",
+          "type": "string[]",
+          "required": true,
+          "description": "Source version folders such as v0, v1"
+        },
+        {
+          "name": "tool_findings",
+          "type": "ToolFinding[]",
+          "required": true
+        },
+        {
+          "name": "diff",
+          "type": "{ file: string; from: string; to: string; lines: string[]; added: number; removed: number }[]",
+          "required": true,
+          "description": "Unified diff between the first and last version"
+        }
+      ]
+    },
+    {
+      "id": "GET /api/runs/:run_id/events",
+      "method": "GET",
+      "path": "/api/runs/:run_id/events",
+      "summary": "All events recorded for a run so far.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "run_id",
+            "type": "string",
+            "required": true
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "events",
+          "type": "Event[]",
+          "required": true,
+          "description": "{ seq: number; t: number; type: string; ... }"
+        },
+        {
+          "name": "closed",
+          "type": "boolean",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "GET /api/runs/:run_id/stream",
+      "method": "GET",
+      "path": "/api/runs/:run_id/stream",
+      "summary": "Server-Sent Events stream of a run's events, ending with an `end` event when the log closes.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "run_id",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "query": [
+          {
+            "name": "after",
+            "type": "number",
+            "required": false,
+            "description": "Last seen event seq; default -1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "GET /api/runs/:run_id/file",
+      "method": "GET",
+      "path": "/api/runs/:run_id/file",
+      "summary": "Plain-text contents of a Solidity file from the run workspace or a saved version.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "run_id",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "query": [
+          {
+            "name": "path",
+            "type": "string",
+            "required": true,
+            "description": "Workspace path under src/ or test/, or a file name when version is set"
+          },
+          {
+            "name": "version",
+            "type": "string | null",
+            "required": false,
+            "description": "Version folder such as v1"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "description": "text/plain file contents"
+        }
+      ]
+    },
+    {
+      "id": "GET /api/runs/:run_id/report.:fmt",
+      "method": "GET",
+      "path": "/api/runs/:run_id/report.:fmt",
+      "summary": "Serves the run report as HTML, Markdown or JSON.",
+      "tag": "audits",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "run_id",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "fmt",
+            "type": "'html' | 'md' | 'json'",
+            "required": true
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "body",
+          "type": "file",
+          "required": true,
+          "description": "Report file; md and json are sent as attachments"
+        }
+      ]
+    },
+    {
+      "id": "GET /api/monitor/sessions",
+      "method": "GET",
+      "path": "/api/monitor/sessions",
+      "summary": "Lists monitoring sessions newest first.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "response": [
+        {
+          "name": "[]",
+          "type": "SessionMeta[]",
+          "required": true,
+          "description": "Bare JSON array; { id, kind, title, status, started_at, finished_at, error, chain_id, sandbox, contracts, ... }"
+        }
+      ]
+    },
+    {
+      "id": "POST /api/monitor/drill",
+      "method": "POST",
+      "path": "/api/monitor/drill",
+      "summary": "Starts a sandbox attack drill session (409 when one cannot start).",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "response": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "POST /api/monitor/watch",
+      "method": "POST",
+      "path": "/api/monitor/watch",
+      "summary": "Starts watching contracts on an RPC endpoint.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "body": [
+          {
+            "name": "rpc",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "contracts",
+            "type": "{ address: string; name?: string }[]",
+            "required": true
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "POST /api/monitor/sessions/:sid/stop",
+      "method": "POST",
+      "path": "/api/monitor/sessions/:sid/stop",
+      "summary": "Stops a running monitoring session.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "sid",
+            "type": "string",
+            "required": true,
+            "description": "Session id"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "ok",
+          "type": "boolean",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "GET /api/monitor/sessions/:sid",
+      "method": "GET",
+      "path": "/api/monitor/sessions/:sid",
+      "summary": "One monitoring session with its alerts.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "sid",
+            "type": "string",
+            "required": true,
+            "description": "Session id"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "summary",
+          "type": "SessionMeta",
+          "required": true
+        },
+        {
+          "name": "alerts",
+          "type": "Alert[]",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "GET /api/monitor/sessions/:sid/events",
+      "method": "GET",
+      "path": "/api/monitor/sessions/:sid/events",
+      "summary": "All events recorded for a session so far.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "sid",
+            "type": "string",
+            "required": true,
+            "description": "Session id"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "events",
+          "type": "Event[]",
+          "required": true,
+          "description": "{ seq: number; t: number; type: string; ... }"
+        },
+        {
+          "name": "closed",
+          "type": "boolean",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "GET /api/monitor/sessions/:sid/stream",
+      "method": "GET",
+      "path": "/api/monitor/sessions/:sid/stream",
+      "summary": "Server-Sent Events stream of a session's events, ending with an `end` event when the log closes.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "params": [
+          {
+            "name": "sid",
+            "type": "string",
+            "required": true,
+            "description": "Session id"
+          }
+        ],
+        "query": [
+          {
+            "name": "after",
+            "type": "number",
+            "required": false,
+            "description": "Last seen event seq; default -1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "POST /api/monitor/respond/plan",
+      "method": "POST",
+      "path": "/api/monitor/respond/plan",
+      "summary": "Describes a response action as a dry run without sending anything.",
+      "tag": "monitoring",
+      "file": "src/breachzero/server/app.py",
+      "request": {
+        "body": [
+          {
+            "name": "chain_id",
+            "type": "number",
+            "required": true
+          },
+          {
+            "name": "contract",
+            "type": "string",
+            "required": true,
+            "description": "Contract address"
+          },
+          {
+            "name": "action",
+            "type": "string",
+            "required": false,
+            "description": "Argument-less call; default 'pause()'"
+          },
+          {
+            "name": "sandbox",
+            "type": "boolean",
+            "required": false,
+            "description": "Default false"
+          }
+        ]
+      },
+      "response": [
+        {
+          "name": "dry_run",
+          "type": "boolean",
+          "required": true
+        },
+        {
+          "name": "chain_id",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "contract",
+          "type": "string",
+          "required": true,
+          "description": "Checksummed address"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "calldata",
+          "type": "string",
+          "required": true,
+          "description": "Function selector"
+        },
+        {
+          "name": "live_chain",
+          "type": "boolean",
+          "required": true
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "requirements",
+          "type": "string[]",
+          "required": true
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "description": "CLI command that executes the action"
+        }
+      ]
+    },
+    {
+      "id": "GET /api/auth/nonce",
+      "method": "GET",
+      "path": "/api/auth/nonce",
+      "summary": "Issue a fresh nonce for a Sign-In with Ethereum message.",
+      "tag": "auth",
+      "file": "src/breachzero/marketplace/api.py",
+      "response": [
+        { "name": "nonce", "type": "string", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/auth/verify",
+      "method": "POST",
+      "path": "/api/auth/verify",
+      "summary": "Verify a signed SIWE message from the same origin and set the session cookie.",
+      "tag": "auth",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "body": [
+          { "name": "message", "type": "string", "required": true, "description": "SIWE message, max 4000 chars" },
+          { "name": "signature", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "authenticated", "type": "boolean", "required": true },
+        { "name": "address", "type": "string", "required": true },
+        { "name": "chain_id", "type": "number", "required": true },
+        { "name": "roles", "type": "string[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/auth/me",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "summary": "The wallet session of the caller, if any, with its roles.",
+      "tag": "auth",
+      "file": "src/breachzero/marketplace/api.py",
+      "response": [
+        { "name": "authenticated", "type": "boolean", "required": true },
+        { "name": "address", "type": "string | null", "required": true },
+        { "name": "chain_id", "type": "number", "required": false, "description": "Only when authenticated" },
+        { "name": "roles", "type": "string[]", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/auth/logout",
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "summary": "End the session and clear the session cookie.",
+      "tag": "auth",
+      "file": "src/breachzero/marketplace/api.py",
+      "response": [
+        { "name": "authenticated", "type": "false", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/config",
+      "method": "GET",
+      "path": "/api/market/config",
+      "summary": "Chain, escrow addresses, ABI, tokens, fixtures, prover and model status the web app needs.",
+      "tag": "market",
+      "file": "src/breachzero/marketplace/api.py",
+      "response": [
+        { "name": "chain", "type": "{ chain_id: number; local: boolean; rpc_url: string | null; escrow: string; escrow_kind: 'mock' | 'groth16'; escrows: Record<string, string>; tokens: TokenInfo[]; native: TokenInfo; abi: object; block_time: number; operator: string; arbiter: string; can_sign: boolean; program_vkey_matches: boolean; demo_target: string | null; dev_accounts: Record<string, string> | null } | null", "required": true, "description": "null when no chain is connected" },
+        { "name": "chain_problem", "type": "string | null", "required": true },
+        { "name": "tier_names", "type": "string[]", "required": true },
+        { "name": "default_tier_bps", "type": "number[]", "required": true },
+        { "name": "fixtures", "type": "{ id: string; title: string; description: string; setup_contract: string; target_contract: string; invariants: object[] }[]", "required": true },
+        { "name": "prover", "type": "ProverStatus", "required": true, "description": "Same shape as GET /api/market/zk/status" },
+        { "name": "proof_mode", "type": "string", "required": true },
+        { "name": "llm", "type": "LLMDescription", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/requests",
+      "method": "GET",
+      "path": "/api/market/requests",
+      "summary": "Public cards of every funding request opened on-chain, newest first; returns a bare array.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "response": [
+        { "name": "[]", "type": "RequestCard[]", "required": true, "description": "{ id; title; description; repo; commit; target; target_chain_id; target_contract; audit_type; chain_id; escrow; escrow_kind; demonstration; onchain_id; draft; requester; controller_verified; token; terms; funding; phase; phase_label; chain_phase; commitments; pact; disclosure; block_time; created_at; external; sponsors? }" }
+      ]
+    },
+    {
+      "id": "GET /api/market/requests/:rid",
+      "method": "GET",
+      "path": "/api/market/requests/:rid",
+      "summary": "Full public view of one request plus the caller's roles, contribution and available actions.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "...RequestCard", "type": "RequestCard", "required": true, "description": "All public card fields" },
+        { "name": "donations", "type": "{ from: string; amount: string; matched: string; at: number; tx: string }[]", "required": true },
+        { "name": "sponsors", "type": "{ sponsor: string; amount: string; kind: string; at: number; tx: string }[]", "required": true },
+        { "name": "matching", "type": "{ sponsor: string; pool: string; per_address_cap: string } | null", "required": true },
+        { "name": "refunds", "type": "{ to: string; amount: string; tx: string }[]", "required": false },
+        { "name": "timeline", "type": "object[]", "required": true },
+        { "name": "disclosed", "type": "{ findings: PublicFinding[]; report: object } | null", "required": true },
+        { "name": "settlement", "type": "Settlement | null", "required": true },
+        { "name": "viewer", "type": "{ address: string | null; roles: string[]; contribution: object | null; is_draft_owner: boolean }", "required": true },
+        { "name": "actions", "type": "{ id: string; label: string; by: 'wallet' | 'backend' | 'link' }[]", "required": true },
+        { "name": "pending_create", "type": "{ metadata_uri: string; terms: object }", "required": false, "description": "Only for the creator of a draft" }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests",
+      "method": "POST",
+      "path": "/api/market/requests",
+      "summary": "Create a draft funding request and return the terms to open it on-chain (signed in, same origin).",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "body": [
+          { "name": "title", "type": "string", "required": true },
+          { "name": "description", "type": "string", "required": false },
+          { "name": "repo", "type": "string", "required": true, "description": "fixture:<id>, a repository URL or a local path" },
+          { "name": "commit", "type": "string", "required": false },
+          { "name": "target", "type": "string", "required": false },
+          { "name": "target_chain_id", "type": "number | null", "required": false },
+          { "name": "audit_type", "type": "string", "required": false, "description": "Default zk-invariant" },
+          { "name": "setup_contract", "type": "string", "required": false },
+          { "name": "target_contract", "type": "string", "required": false },
+          { "name": "token", "type": "string", "required": false, "description": "usdc | native | 0x… ERC-20; default usdc" },
+          { "name": "goal", "type": "string", "required": true, "description": "Funding goal in whole token units" },
+          { "name": "min_donation", "type": "string", "required": false },
+          { "name": "funding_days", "type": "number", "required": false },
+          { "name": "start_window_days", "type": "number", "required": false },
+          { "name": "ack_window_days", "type": "number", "required": false },
+          { "name": "disclosure_delay_days", "type": "number", "required": false },
+          { "name": "challenge_window_days", "type": "number", "required": false },
+          { "name": "base_fee_bps", "type": "number", "required": false },
+          { "name": "tier_bps", "type": "number[]", "required": false, "description": "Five non-decreasing values" },
+          { "name": "leftover", "type": "'refund_pro_rata' | 'fix_bounty'", "required": false },
+          { "name": "require_fix_before_disclosure", "type": "boolean", "required": false },
+          { "name": "publish_technical_report", "type": "boolean", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "escrow", "type": "string", "required": true },
+        { "name": "chain_id", "type": "number", "required": true },
+        { "name": "metadata_uri", "type": "string", "required": true },
+        { "name": "terms", "type": "object", "required": true, "description": "Escrow terms for createRequest" },
+        { "name": "token", "type": "TokenInfo", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests/:rid/confirm",
+      "method": "POST",
+      "path": "/api/market/requests/:rid/confirm",
+      "summary": "Link a draft to the on-chain request its creator's transaction opened; returns the request view.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "tx", "type": "string", "required": true, "description": "0x-prefixed 32-byte transaction hash" }
+        ]
+      },
+      "response": [
+        { "name": "...RequestView", "type": "RequestView", "required": true, "description": "Same as GET /api/market/requests/:rid" }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests/:rid/start-audit",
+      "method": "POST",
+      "path": "/api/market/requests/:rid/start-audit",
+      "summary": "Operator starts the audit of a funded request on-chain and launches the audit job.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "job", "type": "string", "required": true },
+        { "name": "started", "type": "boolean", "required": true, "description": "false when a job was already running" }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests/:rid/disclose",
+      "method": "POST",
+      "path": "/api/market/requests/:rid/disclose",
+      "summary": "Publish every finding whose disclosure requirements are met and reveal the report summary when possible.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "published", "type": "{ id: string; tx: string | null; key: string }[]", "required": true },
+        { "name": "skipped", "type": "{ id: string; unmet: string[] }[]", "required": true },
+        { "name": "report", "type": "{ revealed: boolean; tx?: string; reason?: string }", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests/:rid/finalize",
+      "method": "POST",
+      "path": "/api/market/requests/:rid/finalize",
+      "summary": "Finalize every pending finding whose challenge window is over.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "finalized", "type": "{ key: string; tx: string }[]", "required": true },
+        { "name": "waiting", "type": "{ key: string; challenge_end: number }[]", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests/:rid/settle",
+      "method": "POST",
+      "path": "/api/market/requests/:rid/settle",
+      "summary": "Operator settles the request on the escrow.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "tx", "type": "string", "required": true },
+        { "name": "settlement", "type": "Settlement | null", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/requests/:rid/withdraw-rewards",
+      "method": "POST",
+      "path": "/api/market/requests/:rid/withdraw-rewards",
+      "summary": "Pay out every finalized, unpaid reward and release the base fee when due.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "paid", "type": "{ key: string; tx: string }[]", "required": true },
+        { "name": "base_fee", "type": "object | null", "required": true },
+        { "name": "settlement", "type": "Settlement | null", "required": true, "description": "{ phase; collected; base_fee; base_fee_paid; reward_budget; leftover; paid_out; pending_findings; findings }" }
+      ]
+    },
+    {
+      "id": "GET /api/market/contributions/:rid",
+      "method": "GET",
+      "path": "/api/market/contributions/:rid",
+      "summary": "Donations, sponsor contributions, matching pool and refunds of a request, from the escrow's events.",
+      "tag": "market-requests",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "donations", "type": "{ from: string; amount: string; matched: string; at: number; tx: string }[]", "required": true },
+        { "name": "sponsors", "type": "{ sponsor: string; amount: string; kind: string; at: number; tx: string }[]", "required": true },
+        { "name": "matching", "type": "{ sponsor: string; pool: string; per_address_cap: string } | null", "required": true },
+        { "name": "refunds", "type": "{ to: string; amount: string; tx: string }[]", "required": false }
+      ]
+    },
+    {
+      "id": "GET /api/market/registry/:target",
+      "method": "GET",
+      "path": "/api/market/registry/:target",
+      "summary": "Public registry of a target contract: its requests and their disclosed findings.",
+      "tag": "market-public",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "target", "type": "string", "required": true, "description": "Contract address" }
+        ]
+      },
+      "response": [
+        { "name": "target", "type": "string", "required": true },
+        { "name": "requests", "type": "{ id: string; title: string; onchain_id: number; commit: string; repo: string; escrow: string; demonstration: boolean; phase: string; phase_label: string }[]", "required": true },
+        { "name": "findings", "type": "(PublicFinding & { request: string; commit: string })[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/reports/:rid/summary",
+      "method": "GET",
+      "path": "/api/market/reports/:rid/summary",
+      "summary": "The revealed report summary with what is needed to check it against the on-chain commitment.",
+      "tag": "market-public",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "summary", "type": "object", "required": true },
+        { "name": "technical", "type": "object | null", "required": true },
+        { "name": "summary_hash", "type": "string", "required": true },
+        { "name": "technical_hash", "type": "string", "required": true },
+        { "name": "salt", "type": "string", "required": true },
+        { "name": "commitment", "type": "string", "required": true },
+        { "name": "verification", "type": "object", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/findings/:rid",
+      "method": "GET",
+      "path": "/api/market/findings/:rid",
+      "summary": "Disclosed findings of a request (empty while under embargo).",
+      "tag": "market-public",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "disclosed", "type": "boolean", "required": true },
+        { "name": "findings", "type": "PublicFinding[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/findings/:rid/:fid/verify",
+      "method": "GET",
+      "path": "/api/market/findings/:rid/:fid/verify",
+      "summary": "Independently verify a published finding's ZK proof, Merkle inclusion and on-chain verifier.",
+      "tag": "market-public",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "verified", "type": "boolean", "required": true },
+        { "name": "cryptographic", "type": "boolean", "required": false },
+        { "name": "mode", "type": "string", "required": false },
+        { "name": "status", "type": "string", "required": false },
+        { "name": "demonstration", "type": "boolean", "required": false },
+        { "name": "meaning", "type": "string", "required": false },
+        { "name": "public", "type": "object", "required": false, "description": "Decoded public values plus finding_leaf" },
+        { "name": "checks", "type": "{ name: string; passed: boolean; detail?: string }[]", "required": false },
+        { "name": "merkle", "type": "boolean | null", "required": false },
+        { "name": "onchain_verifier", "type": "{ accepted: boolean; detail: string }", "required": false },
+        { "name": "artifact", "type": "object", "required": false },
+        { "name": "track", "type": "'attested'", "required": false, "description": "Attested findings only, with attestations and note" },
+        { "name": "attestations", "type": "object[]", "required": false },
+        { "name": "note", "type": "string", "required": false }
+      ]
+    },
+    {
+      "id": "GET /api/market/zk/status",
+      "method": "GET",
+      "path": "/api/market/zk/status",
+      "summary": "Status of the ZK prover binary and Groth16 feasibility.",
+      "tag": "market-zk",
+      "file": "src/breachzero/marketplace/api.py",
+      "response": [
+        { "name": "available", "type": "boolean", "required": true },
+        { "name": "binary", "type": "string", "required": true },
+        { "name": "program_vkey", "type": "string", "required": false },
+        { "name": "sp1_version", "type": "string", "required": false },
+        { "name": "circuit_version", "type": "string", "required": false },
+        { "name": "groth16_feasible", "type": "boolean", "required": true },
+        { "name": "blockers", "type": "string[]", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/zk/verify",
+      "method": "POST",
+      "path": "/api/market/zk/verify",
+      "summary": "Verify a proof artifact a visitor uploads.",
+      "tag": "market-zk",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "body": [
+          { "name": "artifact", "type": "object", "required": true, "description": "The proof artifact as the body itself (publicValues, proof, mode, …); max ~20 kB" }
+        ]
+      },
+      "response": [
+        { "name": "verified", "type": "boolean", "required": true },
+        { "name": "cryptographic", "type": "boolean", "required": true },
+        { "name": "mode", "type": "string", "required": true },
+        { "name": "status", "type": "string", "required": false },
+        { "name": "demonstration", "type": "boolean", "required": false },
+        { "name": "meaning", "type": "string", "required": false },
+        { "name": "public", "type": "object", "required": false },
+        { "name": "checks", "type": "{ name: string; passed: boolean; detail?: string }[]", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/controller/:rid",
+      "method": "GET",
+      "path": "/api/market/controller/:rid",
+      "summary": "The caller's controller-verification record for a request and whether a controller is verified.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "record", "type": "ControllerRecord | null", "required": true },
+        { "name": "controller", "type": "string | null", "required": true },
+        { "name": "verified", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/controller/:rid/challenge",
+      "method": "POST",
+      "path": "/api/market/controller/:rid/challenge",
+      "summary": "Issue (or return) the controller-verification challenge for the caller's address.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "address", "type": "string", "required": true },
+        { "name": "status", "type": "string", "required": true },
+        { "name": "nonce", "type": "string", "required": true },
+        { "name": "methods", "type": "object[]", "required": true, "description": "Evidence submitted so far" },
+        { "name": "verified_at", "type": "string | null", "required": true },
+        { "name": "onchain_tx", "type": "string | null", "required": true },
+        { "name": "config_file", "type": "string", "required": true },
+        { "name": "config_content", "type": "{ breachzero: { request: string; nonce: string; controller: string } }", "required": true },
+        { "name": "message", "type": "string", "required": true },
+        { "name": "typed_data", "type": "object", "required": true, "description": "EIP-712 challenge" },
+        { "name": "policy", "type": "string", "required": true },
+        { "name": "available_methods", "type": "string[]", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/controller/:rid/verify",
+      "method": "POST",
+      "path": "/api/market/controller/:rid/verify",
+      "summary": "Submit one piece of controller evidence; when verified, the operator names the controller on-chain.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "method", "type": "string", "required": true, "description": "Evidence method, e.g. repo_file or operator_attested" },
+          { "name": "signature", "type": "string | null", "required": false },
+          { "name": "address", "type": "string | null", "required": false, "description": "Controller address, for operator_attested only" },
+          { "name": "note", "type": "string", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "...ControllerRecord", "type": "ControllerRecord", "required": true, "description": "Same as the challenge response" },
+        { "name": "onchain_error", "type": "string", "required": false }
+      ]
+    },
+    {
+      "id": "GET /api/market/controller/:rid/pact",
+      "method": "GET",
+      "path": "/api/market/controller/:rid/pact",
+      "summary": "The audit scope pact (unapproved pacts only for controller/operator), EIP-712 data and registerPact args.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "pact", "type": "Pact | null", "required": true },
+        { "name": "defaults", "type": "object", "required": true, "description": "Default environment: setup_value, attacker_budget, block_environment, limits" },
+        { "name": "suggested_invariants", "type": "object[] | null", "required": false, "description": "Only when there is no pact" },
+        { "name": "onchain_matches", "type": "boolean | null", "required": false },
+        { "name": "typed_data", "type": "object", "required": false },
+        { "name": "register_args", "type": "{ id: number; setupHash: string; targetCodeHash: string; specs: { selector: string; tier: number }[] }", "required": false }
+      ]
+    },
+    {
+      "id": "POST /api/market/controller/:rid/pact",
+      "method": "POST",
+      "path": "/api/market/controller/:rid/pact",
+      "summary": "Build the scope pact for the controller to review; returns the pact view.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "invariants", "type": "{ name: string; tier: number }[] | null", "required": false },
+          { "name": "setup_initcode", "type": "string | null", "required": false },
+          { "name": "setup_abi", "type": "object[] | null", "required": false },
+          { "name": "target_abi", "type": "object[] | null", "required": false },
+          { "name": "setup_value", "type": "string | null", "required": false },
+          { "name": "attacker_budget", "type": "string | null", "required": false },
+          { "name": "block_environment", "type": "object | null", "required": false },
+          { "name": "limits", "type": "object | null", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "...PactView", "type": "PactView", "required": true, "description": "Same as GET /api/market/controller/:rid/pact" }
+      ]
+    },
+    {
+      "id": "POST /api/market/controller/:rid/pact/sign",
+      "method": "POST",
+      "path": "/api/market/controller/:rid/pact/sign",
+      "summary": "Record the controller's EIP-712 signature approving the scope pact; returns the pact view.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "signature", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "...PactView", "type": "PactView", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/controller/:rid/pact/confirm",
+      "method": "POST",
+      "path": "/api/market/controller/:rid/pact/confirm",
+      "summary": "Check the escrow holds the pact's hashes after registerPact and mark it registered; returns the pact view.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "...PactView", "type": "PactView", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/controller/:rid/llm-consent",
+      "method": "POST",
+      "path": "/api/market/controller/:rid/llm-consent",
+      "summary": "The controller's consent to what a hosted model may see (source, exploit).",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "source", "type": "boolean", "required": false },
+          { "name": "exploit", "type": "boolean", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "source", "type": "boolean", "required": true },
+        { "name": "exploit", "type": "boolean", "required": true },
+        { "name": "by", "type": "string", "required": true },
+        { "name": "at", "type": "string", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/controller/:rid/findings",
+      "method": "GET",
+      "path": "/api/market/controller/:rid/findings",
+      "summary": "Private dashboard for the verified controller: findings, jobs, LLM consent and audit status.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "request", "type": "string", "required": true },
+        { "name": "phase", "type": "string", "required": true },
+        { "name": "findings", "type": "PrivateFindingRow[]", "required": true, "description": "{ id; title; audit_severity; category; affected; source; track; zk_status; fix_status; tier; tier_name; agent_status; stage; needs_review; demonstration; disclosure_approved; disclosed; in_tree; requirements; summary }, most severe first" },
+        { "name": "jobs", "type": "Job[]", "required": true },
+        { "name": "llm_consent", "type": "{ source: boolean; exploit: boolean; by?: string; at?: string }", "required": true },
+        { "name": "audit", "type": "{ status: string; job: string | null }", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/controller/:rid/disclosure",
+      "method": "GET",
+      "path": "/api/market/controller/:rid/disclosure",
+      "summary": "Disclosure status: phase, embargo date and per-finding requirements.",
+      "tag": "market-controller",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "phase", "type": "string", "required": true },
+        { "name": "now", "type": "number", "required": true },
+        { "name": "disclosure_at", "type": "number | null", "required": true },
+        { "name": "findings", "type": "{ id: string; disclosed: boolean; requirements: object[] }[]", "required": true },
+        { "name": "report_revealed", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid",
+      "method": "POST",
+      "path": "/api/market/findings/:rid",
+      "summary": "Operator hands the agent an existing finding for a request.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "id", "type": "string", "required": true },
+          { "name": "title", "type": "string", "required": true },
+          { "name": "severity", "type": "string", "required": false },
+          { "name": "category", "type": "string", "required": false },
+          { "name": "affected", "type": "string[]", "required": false, "description": "Contract.function locations" },
+          { "name": "description", "type": "string", "required": false },
+          { "name": "impact", "type": "string", "required": false },
+          { "name": "exploit_scenario", "type": "string", "required": false },
+          { "name": "recommendation", "type": "string", "required": false },
+          { "name": "evidence", "type": "string[]", "required": false },
+          { "name": "source", "type": "string", "required": false },
+          { "name": "recorded_steps", "type": "ScenarioPlan | null", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "id", "type": "string", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/findings/:rid/:fid/private",
+      "method": "GET",
+      "path": "/api/market/findings/:rid/:fid/private",
+      "summary": "The full private record of one finding for the verified controller (no proof witness).",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "index", "type": "{ track; zk_status; fix_status; tier; in_tree; disclosure_approved; disclosed; fix_review; attested; attestations; proof_ref }", "required": true },
+        { "name": "input", "type": "FindingInput", "required": true },
+        { "name": "state", "type": "AgentState | null", "required": true },
+        { "name": "scenario_plan", "type": "object | null", "required": true },
+        { "name": "patch", "type": "string | null", "required": true },
+        { "name": "regression_test", "type": "string | null", "required": true },
+        { "name": "requirements", "type": "object[]", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid/:fid/run",
+      "method": "POST",
+      "path": "/api/market/findings/:rid/:fid/run",
+      "summary": "Operator runs (or resumes) the finding agent as a job.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "job", "type": "string", "required": true },
+        { "name": "started", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid/:fid/fix-review",
+      "method": "POST",
+      "path": "/api/market/findings/:rid/:fid/fix-review",
+      "summary": "The controller approves or rejects a proposed patch.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "approve", "type": "boolean", "required": true },
+          { "name": "note", "type": "string", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "fix_status", "type": "string", "required": true },
+        { "name": "fix_review", "type": "{ by: string; at: string; approved: boolean; note: string; tested: boolean }", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid/:fid/deployed",
+      "method": "POST",
+      "path": "/api/market/findings/:rid/:fid/deployed",
+      "summary": "The controller reports a deployment of the approved fix.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "chain_id", "type": "number", "required": true },
+          { "name": "address", "type": "string", "required": true },
+          { "name": "tx", "type": "string", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "fix_status", "type": "string", "required": true },
+        { "name": "deployments", "type": "{ chain_id: number; address: string; tx: string; reported_by: string; at: string }[]", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid/:fid/verify-deployments",
+      "method": "POST",
+      "path": "/api/market/findings/:rid/:fid/verify-deployments",
+      "summary": "Compare the bytecode at every reported deployment with the fixed build.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "fix_status", "type": "string", "required": true },
+        { "name": "expected_code_hash", "type": "string", "required": true },
+        { "name": "deployments", "type": "{ chain_id: number; address: string; tx: string; ok: boolean; code_hash?: string; detail: string }[]", "required": true },
+        { "name": "all_match", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid/:fid/approve-disclosure",
+      "method": "POST",
+      "path": "/api/market/findings/:rid/:fid/approve-disclosure",
+      "summary": "The controller approves publishing one finding, optionally waiving the deployed-fix requirement.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "approve", "type": "boolean", "required": false, "description": "Default true" },
+          { "name": "waive_fix", "type": "boolean", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "disclosure_approved", "type": "boolean", "required": true },
+        { "name": "fix_waived", "type": "{ by: string; at: string } | null", "required": true }
+      ]
+    },
+    {
+      "id": "POST /api/market/findings/:rid/:fid/attest",
+      "method": "POST",
+      "path": "/api/market/findings/:rid/:fid/attest",
+      "summary": "Operator vouches for a finding without a ZK proof, moving it to the attested track.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true },
+          { "name": "fid", "type": "string", "required": true }
+        ],
+        "body": [
+          { "name": "note", "type": "string", "required": false }
+        ]
+      },
+      "response": [
+        { "name": "attested", "type": "{ by: string; at: string; note: string }", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/reports/:rid/private",
+      "method": "GET",
+      "path": "/api/market/reports/:rid/private",
+      "summary": "The delivered report with its commitments, for the verified controller.",
+      "tag": "market-findings",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "rid", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "commitment", "type": "string", "required": true },
+        { "name": "findings_root", "type": "string", "required": true },
+        { "name": "run_hash", "type": "string", "required": true },
+        { "name": "summary_hash", "type": "string", "required": true },
+        { "name": "technical_hash", "type": "string", "required": true },
+        { "name": "committed_tx", "type": "string | null", "required": true },
+        { "name": "revealed", "type": "boolean", "required": true },
+        { "name": "summary", "type": "object", "required": true },
+        { "name": "technical", "type": "object", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/jobs/:job_id",
+      "method": "GET",
+      "path": "/api/market/jobs/:job_id",
+      "summary": "An audit or agent job, for viewers authorized on its request.",
+      "tag": "market-jobs",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "job_id", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "request_id", "type": "string | null", "required": true },
+        { "name": "status", "type": "string", "required": true },
+        { "name": "created_at", "type": "string", "required": true },
+        { "name": "updated_at", "type": "string", "required": true },
+        { "name": "kind", "type": "'audit' | 'agent'", "required": true },
+        { "name": "key", "type": "string", "required": true },
+        { "name": "meta", "type": "object | null", "required": true },
+        { "name": "started_at", "type": "string | null", "required": true },
+        { "name": "finished_at", "type": "string | null", "required": true },
+        { "name": "error", "type": "string | null", "required": true },
+        { "name": "result", "type": "object | null", "required": true },
+        { "name": "attempt", "type": "number", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/jobs/:job_id/events",
+      "method": "GET",
+      "path": "/api/market/jobs/:job_id/events",
+      "summary": "All events recorded for a job so far.",
+      "tag": "market-jobs",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "job_id", "type": "string", "required": true }
+        ]
+      },
+      "response": [
+        { "name": "events", "type": "Event[]", "required": true },
+        { "name": "closed", "type": "boolean", "required": true }
+      ]
+    },
+    {
+      "id": "GET /api/market/jobs/:job_id/stream",
+      "method": "GET",
+      "path": "/api/market/jobs/:job_id/stream",
+      "summary": "Server-Sent Events stream of a job's events, ending with an `end` event when the log closes.",
+      "tag": "market-jobs",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "params": [
+          { "name": "job_id", "type": "string", "required": true }
+        ],
+        "query": [
+          { "name": "after", "type": "number", "required": false, "description": "Last seen event seq; default -1" }
+        ]
+      }
+    },
+    {
+      "id": "POST /api/market/dev/time-travel",
+      "method": "POST",
+      "path": "/api/market/dev/time-travel",
+      "summary": "Operator moves the local development chain's clock forward.",
+      "tag": "market-dev",
+      "file": "src/breachzero/marketplace/api.py",
+      "request": {
+        "body": [
+          { "name": "seconds", "type": "number", "required": true, "description": "1 to 400 days in seconds" }
+        ]
+      },
+      "response": [
+        { "name": "block_time", "type": "number", "required": true }
+      ]
+    }
+  ]
+}

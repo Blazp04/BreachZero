@@ -14,7 +14,7 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef } from "react";
 import type { Donation } from "../lib/campaigns";
-import { shortAddress } from "../lib/wallet";
+import { shortAddress } from "../lib/publicWallet";
 import { STAGE_VIEWBOX } from "./stage";
 
 type Props = { raised: number; goal: number; donations: Donation[]; splash: number; compact?: boolean };

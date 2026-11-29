@@ -28,7 +28,7 @@ function CriteriaCells({ r }: { r: RunSummary }) {
   const scored = r.status === "finished" && r.criteria?.length > 0;
   const items = scored ? r.criteria.map((c) => c.passed) : Array.from({ length: r.criteria_total || 8 }, () => null);
   const titles = scored ? r.criteria.map((c) => `${criterionLabel[c.name] ?? c.name}: ${c.passed ? "met" : "not met"}`) : undefined;
-  return <Cells items={items} titles={titles} height={10} gap={2} radius={3} ok="var(--color-ink)" bad="var(--color-signal)" track="var(--color-line)" />;
+  return <Cells items={items} titles={titles} height={10} gap={2} radius={3} ok="var(--color-ink)" bad="var(--color-bad)" track="var(--color-line)" />;
 }
 
 function LiveBars() {
@@ -66,7 +66,7 @@ export function RunsTable({ runs }: { runs: RunSummary[] }) {
             <span
               className={cx(
                 "flex h-full items-center justify-center font-display text-[19px] font-bold tracking-[-0.04em] tabular-nums",
-                s === "met" ? "bg-brand text-on-brand" : s === "failed" ? "bg-signal text-on-status" : "bg-ink text-on-ink",
+                s === "met" ? "bg-brand text-on-brand" : s === "failed" ? "bg-bad text-on-status" : "bg-ink text-on-ink",
               )}
               title={s === "met" || s === "unmet" ? `${r.criteria_passed} of ${r.criteria_total} acceptance criteria met` : undefined}
             >
@@ -75,12 +75,12 @@ export function RunsTable({ runs }: { runs: RunSummary[] }) {
             <span className="truncate font-semibold" title={r.target}>{r.target}</span>
             <span className="hidden w-[86px] md:block"><CriteriaCells r={r} /></span>
             <span className="flex items-center whitespace-nowrap">
-              {s === "running" ? <span className="text-muted">Under attack</span> : s === "failed" ? <span className="text-signal">Did not finish</span> : r.findings_total > 0 ? (
+              {s === "running" ? <span className="text-muted">Under attack</span> : s === "failed" ? <span className="text-bad">Did not finish</span> : r.findings_total > 0 ? (
                 <>
                   <span className="font-semibold tabular-nums">{r.findings_total}</span>
                   <span className="ml-2 hidden text-muted xl:inline">{severityLine(r.findings)}</span>
                   {r.findings_open > 0 && (
-                    <span className="ml-3 inline-flex h-[22px] items-center rounded-[6px] bg-signal px-1.5 font-mono text-[12px] font-semibold text-on-status tabular-nums">{r.findings_open} open</span>
+                    <span className="ml-3 inline-flex h-[22px] items-center rounded-[6px] bg-bad px-1.5 font-mono text-[12px] font-semibold text-on-status tabular-nums">{r.findings_open} open</span>
                   )}
                 </>
               ) : <span className="text-faint">None</span>}

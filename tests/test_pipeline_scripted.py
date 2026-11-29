@@ -5,6 +5,7 @@ verification of evidence, differential verification, immutability of tests, acce
 criteria, reporting) is exercised deterministically without network access.
 """
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -159,3 +160,34 @@ def test_full_loop(tmp_path):
     assert "require(msg.sender == owner" in (run_dir / "versions/v1/NameRegistry.sol").read_text()
     # The test file the remediator tried to touch is unchanged.
     assert (run_dir / "workspace/test/security/F001_SetPriceAccess.t.sol").read_text() == REGRESSION_TEST
+
+    # Firewall layer 1 rides along: a guard spec for the audited original, and the audit's own exploit
+    # test replayed against that original with the on-chain guard on. It changes nothing above.
+    guard = report.guard
+    assert guard["status"] == "generated" and guard["origin"]["run_id"] == report.run_id
+    assert guard["contract"]["name"] == "NameRegistry" and guard["contract"]["version"] == "v0"
+    assert guard["contract"]["source_sha256"] == hashlib.sha256((FIX / "NameRegistry.sol").read_bytes()).hexdigest()
+    assert {f["signature"]: (f["class"], f["guarded"]) for f in guard["functions"]} == {
+        "register(bytes32)": ("inflow", True), "withdraw()": ("privileged", True), "setPrice(uint256)": ("privileged", True)}
+    price = next(i for i in guard["invariants"] if i["id"] == "admin.price")
+    assert price["status"] == "validated" and price["proposed_by"] == ["heuristic:configuration-variable", "finding:F-001"]
+    # The limits are the fields of the v2 guard configuration, which is what spec version 2 says.
+    limits = [l["field"] for l in guard["limits"]["config"]]
+    assert guard["version"] == 2 and "cancelMemory" not in limits and limits[-2:] == ["capCeiling", "configDelay"]
+    measured = guard["measurement"]
+    assert measured["summary"] == ("1 of 1 exploit tests are blocked by the on-chain guard alone; "
+                                   "2 of 2 intended-behaviour tests still pass.")
+    exploit, = measured["exploit_tests"]
+    assert (exploit["finding"], exploit["result"], exploit["guard_errors"]) == (
+        "F-001", "blocked", ["InvariantViolated(id=admin.price)"])
+    assert exploit["without_guard"].startswith("fails: outsider changed the registration price")
+    assert measured["functional"] == {"total": 2, "passes": 2, "broken_by_guard": 0, "failed_otherwise": 0}
+    assert any("not production traffic" in c for c in measured["caveats"])
+    for name in ("guard/guard-spec.json", "guard/GuardedNameRegistry.sol", "guard/replay.json"):
+        assert (run_dir / name).exists()
+    # The twin is the vulnerable original behind the guard, not the fixed version.
+    twin = (run_dir / "guard/GuardedNameRegistry.sol").read_text()
+    assert 'function setPrice(uint256 p) guarded("admin") external {\n        price = p;' in twin
+    assert "## Firewall guard" in (run_dir / "report.md").read_text()
+    assert measured["summary"] in (run_dir / "report.html").read_text()
+    assert not any(l.startswith("Firewall guard") for l in report.limitations)

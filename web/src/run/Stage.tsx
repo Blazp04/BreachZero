@@ -22,7 +22,7 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 // Theme colours. CSS variables work in SVG paint attributes and in inline styles alike.
-const C = { line: "var(--color-line)", lineStrong: "var(--color-line-strong)", ink: "var(--color-ink)", signal: "var(--color-signal)", ok: "var(--color-ok)", warn: "var(--color-warn)", surface: "var(--color-surface)" };
+const C = { line: "var(--color-line)", lineStrong: "var(--color-line-strong)", ink: "var(--color-ink)", signal: "var(--color-bad)", ok: "var(--color-ok)", warn: "var(--color-warn)", surface: "var(--color-surface)" };
 
 type SourceKey = ToolKey | "auditor";
 const SOURCES: SourceKey[] = [...TOOL_KEYS, "auditor"];
@@ -275,11 +275,11 @@ export function Stage({ view, now, live }: { view: RunState; now: () => number; 
                 <span
                   className={cx(
                     "absolute size-[9px] rounded-full border transition-colors",
-                    on ? "border-signal bg-signal" : s.state === "done" ? "border-ink bg-ink" : s.state === "failed" ? "border-bad bg-bad" : "border-line-strong bg-surface",
+                    on ? "border-bad bg-bad" : s.state === "done" ? "border-ink bg-ink" : s.state === "failed" ? "border-bad bg-bad" : "border-line-strong bg-surface",
                   )}
                   style={{ left: xDot - 4.5, top: rowY(i) - 4.5 }}
                 >
-                  {on && <span className="absolute -inset-[5px] animate-ping rounded-full border border-signal" />}
+                  {on && <span className="absolute -inset-[5px] animate-ping rounded-full border border-bad" />}
                 </span>
               </div>
             );

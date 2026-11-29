@@ -141,6 +141,10 @@ class AuditReport(BaseModel):
     tools_available: dict[str, bool] = Field(default_factory=dict)
     llm_usage: dict[str, Any] = Field(default_factory=dict)
     final_contract_path: str | None = None
+    # Layer 1 of the contract firewall (breachzero.firewall.spec.GuardSpec as JSON): how the guard
+    # treats each function, its limits and invariants, and what replaying the audit's exploit tests
+    # against the guarded original measured. None when the guard phase was switched off.
+    guard: dict[str, Any] | None = None
 
 
 class Alert(BaseModel):

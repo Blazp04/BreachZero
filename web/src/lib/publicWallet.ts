@@ -16,11 +16,8 @@ type Eip1193 = {
   removeListener?(event: string, fn: (...args: any[]) => void): void;
 };
 
-declare global {
-  interface Window {
-    ethereum?: Eip1193;
-  }
-}
+/** The injected wallet, if any. Read locally: the marketplace wallet (lib/wallet.tsx) declares its own global type. */
+const eth = (): Eip1193 | undefined => (window as unknown as { ethereum?: Eip1193 }).ethereum;
 
 export type WalletKind = "injected" | "demo";
 export type WalletState = { address: string | null; kind: WalletKind | null; connecting: boolean; error: string | null };
@@ -54,7 +51,7 @@ function set(next: Partial<WalletState>) {
 }
 
 export function hasBrowserWallet(): boolean {
-  return typeof window !== "undefined" && !!window.ethereum;
+  return typeof window !== "undefined" && !!eth();
 }
 
 export function randomHex(bytes: number): string {
@@ -67,8 +64,9 @@ export async function connect(kind: WalletKind): Promise<string | null> {
   set({ connecting: true, error: null });
   try {
     if (kind === "injected") {
-      if (!window.ethereum) throw new Error("No browser wallet found. Install MetaMask or use the demo wallet.");
-      const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as string[];
+      const provider = eth();
+      if (!provider) throw new Error("No browser wallet found. Install MetaMask or use the demo wallet.");
+      const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
       if (!accounts?.length) throw new Error("The wallet returned no account.");
       set({ address: accounts[0], kind, connecting: false });
       return accounts[0];
@@ -88,8 +86,8 @@ export function disconnect() {
 }
 
 // Follow account switches in the browser wallet.
-if (typeof window !== "undefined" && window.ethereum?.on) {
-  window.ethereum.on("accountsChanged", (accounts: string[]) => {
+if (typeof window !== "undefined" && eth()?.on) {
+  eth()!.on!("accountsChanged", (accounts: string[]) => {
     if (state.kind !== "injected") return;
     if (accounts?.length) set({ address: accounts[0] });
     else disconnect();

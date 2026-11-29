@@ -12,8 +12,12 @@ from breachzero.models import ToolRun
 
 # Environment passed to sandboxed tools: strip credentials and RPC settings so a tool
 # cannot pick up a live endpoint or a real key from the operator's shell.
+# BREACHZERO_ and AI_ cover the operator key, the vault key, the EAS key and the model provider's
+# key: code compiled or tested here (a repository's own tests included) must not be able to read them.
 _STRIP_ENV_PREFIXES = ("ETH_RPC", "RPC_", "PRIVATE_KEY", "MNEMONIC", "ETHERSCAN", "ANTHROPIC",
-                       "AWS_", "GITHUB_TOKEN", "FOUNDRY_ETH_RPC", "ALCHEMY", "INFURA")
+                       "AWS_", "GITHUB_TOKEN", "FOUNDRY_ETH_RPC", "ALCHEMY", "INFURA",
+                       "BREACHZERO_", "AI_", "OPENROUTER", "OPENAI", "DEEPSEEK", "DATABASE_URL",
+                       "NETWORK_PRIVATE_KEY", "SP1_PRIVATE", "PGPASSWORD")
 
 
 def sandbox_env(extra: dict[str, str] | None = None) -> dict[str, str]:

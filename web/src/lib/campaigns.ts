@@ -8,7 +8,7 @@
  * Pricing is not decided yet: `goalUsd` is a placeholder the requester can change.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { randomHex } from "./wallet";
+import { randomHex } from "./publicWallet";
 
 export type Source =
   | { kind: "github"; repo: string; branch: string }

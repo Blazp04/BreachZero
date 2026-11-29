@@ -137,6 +137,45 @@ the run's evidence bundle (workspace, versions, transcripts, rendered reports, p
 database) are imported automatically, and runs a restart cut off are recorded as failed.
 `GET /api/health` checks the database.
 
+## Community audit marketplace
+
+A community can fund the audit of a contract. Money sits in the `AuditEscrow` contract; the
+project's verified controller approves the scope; the finding agent analyses each finding, prepares
+a verification scenario for the ZK prover, proposes a fix and tests it in isolation; the report is
+delivered as on-chain commitments and published only when the disclosure policy allows it.
+
+```bash
+# 1. a chain with the contracts: the shared local environment (docs/local-blockchain.md) ...
+scripts/local/chain.sh start && scripts/local/deploy.sh
+#    ... or a private one on :8546 that leaves the shared chain alone
+.venv/bin/breachzero market dev-chain
+
+# 2. the app (scripted provider: no model key needed; see .env.example for a real provider)
+BREACHZERO_DEPLOYMENT=runs/market/dev/31337.json AI_PROVIDER=scripted \
+  BREACHZERO_MARKET_PIPELINE=none .venv/bin/breachzero serve --port 8788
+
+# 3. the whole flow through the HTTP API, leaving three requests in different phases
+.venv/bin/python examples/market/seed_demo.py --api http://127.0.0.1:8788
+
+.venv/bin/breachzero market status      # chain, escrow, prover and model in use
+```
+
+The model behind the agent is configuration, not code: `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL`
+select any OpenAI-compatible endpoint (OpenRouter, DeepSeek, OpenAI, a local server), and
+`AI_PROVIDER=anthropic` selects the Anthropic adapter. The proving system (`zk/`, `bzprove`) and
+the contracts (`contracts/`) are separate components; the backend talks to them through the CLI and
+the deployment manifest only.
+
+| | |
+|---|---|
+| Agent, tools, workflow | [docs/ai-agent.md](docs/ai-agent.md), [docs/agent-tools.md](docs/agent-tools.md), [docs/audit-workflow.md](docs/audit-workflow.md), [docs/remediation-workflow.md](docs/remediation-workflow.md) |
+| Model providers | [docs/llm-providers.md](docs/llm-providers.md) |
+| Marketplace, sign-in, disclosure | [docs/marketplace.md](docs/marketplace.md), [docs/authentication.md](docs/authentication.md), [docs/disclosure-policy.md](docs/disclosure-policy.md) |
+| Architecture, front end, running it | [docs/backend-architecture.md](docs/backend-architecture.md), [docs/frontend.md](docs/frontend.md), [docs/local-development.md](docs/local-development.md) |
+
+A proof produced in mock mode is a demonstration for local integration. It is labelled as such
+everywhere it appears and is never presented as a Groth16 proof.
+
 ## How an audit works
 
 | Step | What happens |
@@ -211,12 +250,40 @@ and per-block probes of sensitive state.
 | `fresh_contract_caller` | direct caller contract deployed within N blocks | medium |
 | `failed_tx_burst` | N reverted txs from one sender within a window | medium |
 | `correlated_sequence` | three or more distinct detectors fire for one sender in a window | critical |
+| `attack_contract_deployed` | a new contract from an untrusted deployer embeds the watched contract's address (a precursor, not proof) | high with a flash-loan callback, otherwise medium |
+| `outflow_burst` | several outflows within a window add up to a share of the balance at the window's start | critical |
 
 Each alert includes the affected contract, transactions, block, suspected behaviour, evidence (events,
 call paths, deltas, before/after state), a risk score, a risk assessment and recommended actions.
 Alerts go to the console, a JSONL file, an optional webhook, and optional Claude triage (`--llm-triage`,
 structured output). On the demo chain, all scripted suspicious behaviours were detected, and the
 attacker's sequence was escalated to a correlated critical alert.
+
+## Contract firewall
+
+Monitoring reports a drain after it happened. The firewall decides **before money moves**: a guard
+inside the protected contract (`contracts/src/firewall/BreachZeroGuard.sol`) measures every call
+that moves assets, and three off-chain services can delay or block a call but cannot move funds or
+freeze an exit.
+
+| Layer | What it does |
+|---|---|
+| 1. Audit to guard spec | every audit run ends by writing the guard for the audited contract and replaying the run's exploit tests against it |
+| 2. On-chain guard | reentrancy lock, outflow caps, same-block round trip ban, the protocol's own invariants |
+| 3. Attestation | a large or administrative call needs a signed, single-use permission from a screener that simulated that exact call |
+| 4. Hold and verdict | a very large exit waits in the contract; a verdict approves or cancels it once; after the delay anyone pays it out |
+| 5. Monitor and scoped pause | the monitor pauses one scope for a bounded time |
+
+```bash
+cd contracts && forge build && cd ..
+.venv/bin/breachzero firewall drill      # all five layers on a throwaway chain, exploits against both twins
+.venv/bin/breachzero firewall extras     # later-phase pieces: EIP-3668, audit record, CRE reports (mock), proxy retrofit, quorum
+.venv/bin/breachzero firewall dev-chain  # a private chain on :8556 for the web app's live panel
+```
+
+In the web app: **Firewall** in the sidebar, and a **Firewall guard** tab on every audit. It runs on
+a local chain with demonstration contracts and says which exploit attempts were blocked in a run,
+never that a contract is free of defects. Start at [docs/firewall.md](docs/firewall.md).
 
 ## Guardrails (enforced in code, not by prompt)
 
@@ -252,6 +319,7 @@ src/breachzero/
   sandbox/             per-run Foundry workspace, Anvil lifecycle
   tools/               Foundry, Slither, Mythril, Echidna, Medusa adapters
   monitor/             watcher, detectors, alert sinks, AI triage, drill, authorization-gated responder
+  firewall/            contract firewall: screener, verdict service, guardian, guard spec, drill (docs/firewall.md)
   server/              HTTP API for the web app: audit runs, monitoring sessions, event streams
   store.py             database for the web app (PostgreSQL or SQLite): runs, sessions, events, alerts
 web/                   React app (Vite, Tailwind, Motion): overview, audits, live run view, monitoring, settings
@@ -260,7 +328,14 @@ config/                acceptance criteria, monitor rules, authorization templat
 tests/                 policy, detector, web-app plumbing and full-loop tests (a scripted LLM stands in for Claude)
 vendor/                forge-std, OpenZeppelin Contracts v5.4.0 (sources only)
 runs/                  audit and monitor output, created on demand (not committed)
+contracts/             community audit escrow, SP1 verifiers, the demo fixture and the firewall guard (Foundry project)
+zk/                    SP1 guest, statement library and the `bzprove` proof CLI (Rust workspace)
+scripts/local/         local Anvil chain: start, deploy, seed, end-to-end demo
+docs/                  ZK proof infrastructure, local blockchain and escrow documentation
 ```
+
+The ZK proof pipeline and the community escrow have their own toolchain, tests and one-command
+local demo. Start at [docs/README.md](docs/README.md).
 
 ```bash
 .venv/bin/pytest -q

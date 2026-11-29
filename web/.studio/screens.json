@@ -1,0 +1,986 @@
+{
+  "version": 1,
+  "platform": "react",
+  "devUrl": "http://127.0.0.1:5174",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "screens": [
+    {
+      "id": "overview",
+      "name": "Dashboard",
+      "route": "/",
+      "file": "src/pages/Overview.tsx",
+      "group": "dashboard",
+      "description": "Workspace overview: live audit CTA, criteria score, audited contracts, finding classes and recent audit and monitoring activity.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-run",
+          "label": "Watch live / contract row / activity item",
+          "kind": "link"
+        },
+        {
+          "to": "audit-new",
+          "label": "Start an audit",
+          "kind": "link"
+        },
+        {
+          "to": "audits",
+          "label": "All audits",
+          "kind": "link"
+        },
+        {
+          "to": "monitoring-session",
+          "label": "Monitoring activity item",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/runs",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useOverview runs (polled 4s)"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useOverview sessions (polled 6s)"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useOverview latest session alerts"
+        }
+      ]
+    },
+    {
+      "id": "audits",
+      "name": "Audits",
+      "route": "/audits",
+      "file": "src/pages/Audits.tsx",
+      "group": "audits",
+      "description": "Table of audit runs (RunsTable), polled from the API.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit / Start the first audit",
+          "kind": "link"
+        },
+        {
+          "to": "audit-run",
+          "label": "Run row click",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/runs",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi runs (polled 4s)"
+        }
+      ]
+    },
+    {
+      "id": "audit-new",
+      "name": "New audit",
+      "route": "/audits/new",
+      "file": "src/pages/NewAudit.tsx",
+      "group": "audits",
+      "description": "Start an audit: pick a sample or paste a contract and tests, choose the mode and start the run.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Back to audits",
+          "kind": "link"
+        },
+        {
+          "to": "audit-run",
+          "label": "After starting the run",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi system (Shell and mode availability)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/samples",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi samples"
+        },
+        {
+          "endpoint": "POST /api/runs",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Start audit"
+        }
+      ]
+    },
+    {
+      "id": "audit-run",
+      "name": "Audit run",
+      "route": "/audits/20261123-170230-c17ae6",
+      "file": "src/pages/Run.tsx",
+      "group": "audits",
+      "description": "One audit run live or replayed from its event stream; the Summary tab shows stage, phases, findings, verdict and the acceptance criteria.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Back to audits",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/runs/:run_id",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi run detail"
+        },
+        {
+          "endpoint": "GET /api/runs/:run_id/events",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useEventFeed history"
+        },
+        {
+          "endpoint": "GET /api/runs/:run_id/stream",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useEventFeed live tail (SSE)"
+        },
+        {
+          "endpoint": "GET /api/runs/:run_id/file",
+          "app": "backend",
+          "trigger": "action",
+          "label": "FindingDrawer source file"
+        },
+        {
+          "endpoint": "GET /api/runs/:run_id/report.:fmt",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Open / download report"
+        }
+      ]
+    },
+    {
+      "id": "audit-run-changes",
+      "name": "Audit run · Changes",
+      "route": "/audits/20261123-170230-c17ae6",
+      "file": "src/pages/Run.tsx",
+      "group": "audits",
+      "description": "The Changes tab of a finished audit: source diff between the audited and the remediated version, with the remediation summaries.",
+      "viewOf": "audit-run",
+      "steps": [
+        {
+          "click": "Changes",
+          "role": "tab"
+        }
+      ],
+      "flowsTo": []
+    },
+    {
+      "id": "audit-run-report",
+      "name": "Audit run · Report",
+      "route": "/audits/20261123-170230-c17ae6",
+      "file": "src/run/Report.tsx",
+      "group": "audits",
+      "description": "The Report tab of a finished audit: every tool run on a timeline, what the tools flagged, remaining risks and the limits of the result, with report downloads.",
+      "viewOf": "audit-run",
+      "steps": [
+        {
+          "click": "Report",
+          "role": "tab"
+        }
+      ],
+      "flowsTo": []
+    },
+    {
+      "id": "audit-run-activity",
+      "name": "Audit run · Activity",
+      "route": "/audits/20261123-170230-c17ae6",
+      "file": "src/run/parts.tsx",
+      "group": "audits",
+      "description": "The Summary tab with the run log switched from acceptance criteria to activity: every event of the run, newest first.",
+      "viewOf": "audit-run",
+      "steps": [
+        {
+          "click": "Activity",
+          "role": "tab"
+        }
+      ],
+      "flowsTo": []
+    },
+    {
+      "id": "monitoring",
+      "name": "Monitoring",
+      "route": "/monitoring",
+      "file": "src/pages/Monitor.tsx",
+      "group": "monitoring",
+      "description": "Monitoring sessions: shows the latest session, runs the sandbox drill or watches a contract.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring-session",
+          "label": "Run drill / watch a contract / pick session",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi sessions (polled 4s)"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Session detail (latest session)"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid/events",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useEventFeed history"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid/stream",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useEventFeed live tail (SSE)"
+        },
+        {
+          "endpoint": "POST /api/monitor/drill",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Run drill"
+        },
+        {
+          "endpoint": "POST /api/monitor/watch",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Watch a contract"
+        },
+        {
+          "endpoint": "POST /api/monitor/sessions/:sid/stop",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Stop session"
+        },
+        {
+          "endpoint": "POST /api/monitor/respond/plan",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Alert response plan"
+        }
+      ]
+    },
+    {
+      "id": "monitoring-session",
+      "name": "Monitoring session",
+      "route": "/monitoring/monitor-drill-20261123-074318",
+      "file": "src/pages/Monitor.tsx",
+      "group": "monitoring",
+      "description": "A selected monitoring session: block strip, alerts story and response plan.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring-session",
+          "label": "Pick another session / run drill / watch a contract",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi sessions (polled 4s)"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Session detail"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid/events",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useEventFeed history"
+        },
+        {
+          "endpoint": "GET /api/monitor/sessions/:sid/stream",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useEventFeed live tail (SSE)"
+        },
+        {
+          "endpoint": "POST /api/monitor/drill",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Run drill"
+        },
+        {
+          "endpoint": "POST /api/monitor/watch",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Watch a contract"
+        },
+        {
+          "endpoint": "POST /api/monitor/sessions/:sid/stop",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Stop session"
+        },
+        {
+          "endpoint": "POST /api/monitor/respond/plan",
+          "app": "backend",
+          "trigger": "action",
+          "label": "Alert response plan"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "Settings",
+      "route": "/settings",
+      "file": "src/pages/Settings.tsx",
+      "group": "settings",
+      "description": "Read-only system info: toolchain install status and AI agent configuration.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "useApi system"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        }
+      ]
+    },
+    {
+      "id": "not-found",
+      "name": "Page not found",
+      "route": "/does-not-exist",
+      "file": "src/pages/NotFound.tsx",
+      "group": "system",
+      "description": "Catch-all 404 page inside the shell: editorial design by default, scan-report and radar designs via ?v=b|c, with Back to dashboard and Go back buttons.",
+      "flowsTo": [
+        {
+          "to": "overview",
+          "label": "Dashboard",
+          "kind": "nav"
+        },
+        {
+          "to": "audit-new",
+          "label": "New audit",
+          "kind": "nav"
+        },
+        {
+          "to": "audits",
+          "label": "Audits",
+          "kind": "nav"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring",
+          "kind": "nav"
+        },
+        {
+          "to": "fund",
+          "label": "Fund",
+          "kind": "nav"
+        },
+        {
+          "to": "settings",
+          "label": "Settings",
+          "kind": "nav"
+        },
+        {
+          "to": "overview",
+          "label": "Back to dashboard",
+          "kind": "link"
+        },
+        {
+          "to": "audits",
+          "label": "Audits quick link (variant C)",
+          "kind": "link"
+        },
+        {
+          "to": "monitoring",
+          "label": "Monitoring quick link (variant C)",
+          "kind": "link"
+        },
+        {
+          "to": "settings",
+          "label": "Settings quick link (variant C)",
+          "kind": "link"
+        },
+        {
+          "to": "audit-new",
+          "label": "Start a new audit (variant B)",
+          "kind": "link"
+        }
+      ],
+      "api": [
+        {
+          "endpoint": "GET /api/system",
+          "app": "backend",
+          "trigger": "load",
+          "label": "Shell useApi (AI agents status)"
+        },
+        {
+          "endpoint": "GET /api/market/config",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot market config"
+        },
+        {
+          "endpoint": "GET /api/auth/me",
+          "app": "backend",
+          "trigger": "load",
+          "label": "WalletRoot useAuth"
+        }
+      ]
+    },
+    {
+      "id": "fund",
+      "name": "Fund",
+      "route": "/fund",
+      "file": "src/pages/Fund.tsx",
+      "group": "marketplace",
+      "description": "Community-funded audit requests as a table of strips with the raised share, amounts, stage and funding deadline, behind the chain gate.",
+      "flowsTo": [
+        { "to": "overview", "label": "Dashboard", "kind": "nav" },
+        { "to": "audit-new", "label": "New audit", "kind": "nav" },
+        { "to": "audits", "label": "Audits", "kind": "nav" },
+        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "fund", "label": "Fund", "kind": "nav" },
+        { "to": "settings", "label": "Settings", "kind": "nav" },
+        { "to": "fund-new", "label": "New request / Open the first request", "kind": "link" },
+        { "to": "fund-request", "label": "Request row click", "kind": "link" }
+      ],
+      "api": [
+        { "endpoint": "GET /api/system", "app": "backend", "trigger": "load", "label": "Shell useApi (AI agents status)" },
+        { "endpoint": "GET /api/market/config", "app": "backend", "trigger": "load", "label": "WalletRoot market config" },
+        { "endpoint": "GET /api/auth/me", "app": "backend", "trigger": "load", "label": "WalletRoot useAuth" },
+        { "endpoint": "GET /api/market/requests", "app": "backend", "trigger": "load", "label": "useApi requests (polled 5s)" }
+      ]
+    },
+    {
+      "id": "fund-new",
+      "name": "New funding request",
+      "route": "/fund/new",
+      "file": "src/pages/FundNew.tsx",
+      "group": "marketplace",
+      "description": "Form to open a funding request (repository, target, token, goal, windows, fees, reward tiers), saved as a draft and then opened and confirmed on the escrow.",
+      "flowsTo": [
+        { "to": "overview", "label": "Dashboard", "kind": "nav" },
+        { "to": "audit-new", "label": "New audit", "kind": "nav" },
+        { "to": "audits", "label": "Audits", "kind": "nav" },
+        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "fund", "label": "Fund", "kind": "nav" },
+        { "to": "settings", "label": "Settings", "kind": "nav" },
+        { "to": "fund", "label": "Back to Fund", "kind": "link" },
+        { "to": "fund-request", "label": "After submitting / open the draft", "kind": "link" }
+      ],
+      "api": [
+        { "endpoint": "GET /api/system", "app": "backend", "trigger": "load", "label": "Shell useApi (AI agents status)" },
+        { "endpoint": "GET /api/market/config", "app": "backend", "trigger": "load", "label": "WalletRoot market config" },
+        { "endpoint": "GET /api/auth/me", "app": "backend", "trigger": "load", "label": "WalletRoot useAuth" },
+        { "endpoint": "GET /api/auth/nonce", "app": "backend", "trigger": "action", "label": "Sign in (SIWE nonce)" },
+        { "endpoint": "POST /api/auth/verify", "app": "backend", "trigger": "action", "label": "Sign in (SIWE verify)" },
+        { "endpoint": "POST /api/market/requests", "app": "backend", "trigger": "action", "label": "Save draft" },
+        { "endpoint": "POST /api/market/requests/:rid/confirm", "app": "backend", "trigger": "action", "label": "openOnChain confirm" }
+      ]
+    },
+    {
+      "id": "fund-request",
+      "name": "Funding request",
+      "route": "/fund/3f9a1c2b7d4e",
+      "file": "src/pages/FundRequest.tsx",
+      "group": "marketplace",
+      "description": "One funding request laid out like an audit: header with tabs, the raised share as a verdict-style strip, the five-stage track over the Overview tab (donate or sponsor, available actions, what happened) and a rail with deadlines, the viewer's contribution and the target.",
+      "flowsTo": [
+        { "to": "overview", "label": "Dashboard", "kind": "nav" },
+        { "to": "audit-new", "label": "New audit", "kind": "nav" },
+        { "to": "audits", "label": "Audits", "kind": "nav" },
+        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "fund", "label": "Fund", "kind": "nav" },
+        { "to": "settings", "label": "Settings", "kind": "nav" },
+        { "to": "fund", "label": "Back to Fund / Back to the list", "kind": "link" },
+        { "to": "registry", "label": "Public registry", "kind": "link" },
+        { "to": "controller", "label": "Controller actions / controller dashboard link", "kind": "link" }
+      ],
+      "api": [
+        { "endpoint": "GET /api/system", "app": "backend", "trigger": "load", "label": "Shell useApi (AI agents status)" },
+        { "endpoint": "GET /api/market/config", "app": "backend", "trigger": "load", "label": "WalletRoot market config" },
+        { "endpoint": "GET /api/auth/me", "app": "backend", "trigger": "load", "label": "WalletRoot useAuth" },
+        { "endpoint": "GET /api/market/requests/:rid", "app": "backend", "trigger": "load", "label": "useApi request detail (polled 4s)" },
+        { "endpoint": "GET /api/auth/nonce", "app": "backend", "trigger": "action", "label": "Sign in (SIWE nonce)" },
+        { "endpoint": "POST /api/auth/verify", "app": "backend", "trigger": "action", "label": "Sign in (SIWE verify)" },
+        { "endpoint": "POST /api/market/requests/:rid/confirm", "app": "backend", "trigger": "action", "label": "Finish draft (openOnChain confirm)" },
+        { "endpoint": "POST /api/market/requests/:rid/start-audit", "app": "backend", "trigger": "action", "label": "Start the audit" },
+        { "endpoint": "POST /api/market/requests/:rid/disclose", "app": "backend", "trigger": "action", "label": "Publish" },
+        { "endpoint": "POST /api/market/requests/:rid/settle", "app": "backend", "trigger": "action", "label": "Settle" },
+        { "endpoint": "POST /api/market/dev/time-travel", "app": "backend", "trigger": "action", "label": "Local clock time travel" }
+      ]
+    },
+    {
+      "id": "fund-request-terms",
+      "name": "Funding request · Terms",
+      "route": "/fund/3f9a1c2b7d4e",
+      "file": "src/market/RequestTabs.tsx",
+      "group": "marketplace",
+      "description": "Terms tab of a funding request: who is paid what (base fee and reward per finding tier), the escrow windows and the disclosure rules.",
+      "viewOf": "fund-request",
+      "steps": [
+        { "click": "Terms", "role": "tab" }
+      ]
+    },
+    {
+      "id": "fund-request-donors",
+      "name": "Funding request · Donors",
+      "route": "/fund/3f9a1c2b7d4e",
+      "file": "src/market/RequestTabs.tsx",
+      "group": "marketplace",
+      "description": "Donors tab of a funding request: the matching pool and every donation and sponsor contribution with its amount, date and transaction.",
+      "viewOf": "fund-request",
+      "steps": [
+        { "click": "Donors", "role": "tab" }
+      ]
+    },
+    {
+      "id": "fund-request-record",
+      "name": "Funding request · On-chain",
+      "route": "/fund/3f9a1c2b7d4e",
+      "file": "src/market/RequestTabs.tsx",
+      "group": "marketplace",
+      "description": "On-chain tab of a funding request: request facts, the transactions so far, the report commitments and the registered scope with its invariants.",
+      "viewOf": "fund-request",
+      "steps": [
+        { "click": "On-chain", "role": "tab" }
+      ]
+    },
+    {
+      "id": "fund-request-findings",
+      "name": "Funding request · Findings",
+      "route": "/fund/3f9a1c2b7d4e",
+      "file": "src/market/Disclosure.tsx",
+      "group": "marketplace",
+      "description": "Findings tab of a funding request, shown once something is disclosed or settled: report summary, disclosed findings with their proof check, and the settlement with finalizing and reward payout.",
+      "viewOf": "fund-request",
+      "steps": [
+        { "click": "Findings", "role": "tab" }
+      ],
+      "api": [
+        { "endpoint": "POST /api/market/requests/:rid/finalize", "app": "backend", "trigger": "action", "label": "Finalize findings" },
+        { "endpoint": "POST /api/market/requests/:rid/withdraw-rewards", "app": "backend", "trigger": "action", "label": "Pay out rewards" },
+        { "endpoint": "GET /api/market/findings/:rid/:fid/verify", "app": "backend", "trigger": "action", "label": "FindingCard verify" },
+        { "endpoint": "GET /api/market/reports/:rid/summary", "app": "backend", "trigger": "action", "label": "Revealed summary as JSON" }
+      ]
+    },
+    {
+      "id": "controller",
+      "name": "Controller dashboard",
+      "route": "/fund/3f9a1c2b7d4e/controller",
+      "file": "src/pages/Controller.tsx",
+      "group": "marketplace",
+      "description": "Private dashboard of one request for the verified project controller and operators: controller verification, scope pact, LLM consent, private report, findings with their drawer, and audit jobs.",
+      "flowsTo": [
+        { "to": "overview", "label": "Dashboard", "kind": "nav" },
+        { "to": "audit-new", "label": "New audit", "kind": "nav" },
+        { "to": "audits", "label": "Audits", "kind": "nav" },
+        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "fund", "label": "Fund", "kind": "nav" },
+        { "to": "settings", "label": "Settings", "kind": "nav" },
+        { "to": "fund-request", "label": "Back to Request", "kind": "link" }
+      ],
+      "api": [
+        { "endpoint": "GET /api/system", "app": "backend", "trigger": "load", "label": "Shell useApi (AI agents status)" },
+        { "endpoint": "GET /api/market/config", "app": "backend", "trigger": "load", "label": "WalletRoot market config" },
+        { "endpoint": "GET /api/auth/me", "app": "backend", "trigger": "load", "label": "WalletRoot useAuth" },
+        { "endpoint": "GET /api/market/requests/:rid", "app": "backend", "trigger": "load", "label": "useApi request detail (polled 5s)" },
+        { "endpoint": "GET /api/market/controller/:rid", "app": "backend", "trigger": "load", "label": "useApi controller status (polled 8s)" },
+        { "endpoint": "GET /api/market/controller/:rid/pact", "app": "backend", "trigger": "load", "label": "useApi pact (polled 8s)" },
+        { "endpoint": "GET /api/market/controller/:rid/findings", "app": "backend", "trigger": "load", "label": "useApi private findings (polled 4s)" },
+        { "endpoint": "GET /api/market/reports/:rid/private", "app": "backend", "trigger": "load", "label": "useApi private report (polled 8s)" },
+        { "endpoint": "GET /api/auth/nonce", "app": "backend", "trigger": "action", "label": "Sign in (SIWE nonce)" },
+        { "endpoint": "POST /api/auth/verify", "app": "backend", "trigger": "action", "label": "Sign in (SIWE verify)" },
+        { "endpoint": "POST /api/market/controller/:rid/challenge", "app": "backend", "trigger": "action", "label": "Verification challenge" },
+        { "endpoint": "POST /api/market/controller/:rid/verify", "app": "backend", "trigger": "action", "label": "Verify controller (signature or operator attestation)" },
+        { "endpoint": "POST /api/market/controller/:rid/pact", "app": "backend", "trigger": "action", "label": "Draft scope pact" },
+        { "endpoint": "POST /api/market/controller/:rid/pact/sign", "app": "backend", "trigger": "action", "label": "Sign scope pact" },
+        { "endpoint": "POST /api/market/controller/:rid/pact/confirm", "app": "backend", "trigger": "action", "label": "Confirm pact registration" },
+        { "endpoint": "POST /api/market/controller/:rid/llm-consent", "app": "backend", "trigger": "action", "label": "Change LLM consent" },
+        { "endpoint": "GET /api/market/jobs/:job_id/events", "app": "backend", "trigger": "action", "label": "Show job events" },
+        { "endpoint": "GET /api/market/findings/:rid/:fid/private", "app": "backend", "trigger": "action", "label": "FindingDrawer detail (polled 5s)" },
+        { "endpoint": "POST /api/market/findings/:rid/:fid/fix-review", "app": "backend", "trigger": "action", "label": "Approve / reject fix" },
+        { "endpoint": "POST /api/market/findings/:rid/:fid/deployed", "app": "backend", "trigger": "action", "label": "Record deployment" },
+        { "endpoint": "POST /api/market/findings/:rid/:fid/verify-deployments", "app": "backend", "trigger": "action", "label": "Verify deployments" },
+        { "endpoint": "POST /api/market/findings/:rid/:fid/approve-disclosure", "app": "backend", "trigger": "action", "label": "Approve / withdraw disclosure" },
+        { "endpoint": "POST /api/market/findings/:rid/:fid/run", "app": "backend", "trigger": "action", "label": "Run agent" },
+        { "endpoint": "POST /api/market/findings/:rid/:fid/attest", "app": "backend", "trigger": "action", "label": "Attest finding" }
+      ]
+    },
+    {
+      "id": "registry",
+      "name": "Public registry",
+      "route": "/registry/0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      "file": "src/pages/Registry.tsx",
+      "group": "marketplace",
+      "description": "Public registry of one target contract: the audit requests naming it and its disclosed findings.",
+      "flowsTo": [
+        { "to": "overview", "label": "Dashboard", "kind": "nav" },
+        { "to": "audit-new", "label": "New audit", "kind": "nav" },
+        { "to": "audits", "label": "Audits", "kind": "nav" },
+        { "to": "monitoring", "label": "Monitoring", "kind": "nav" },
+        { "to": "fund", "label": "Fund", "kind": "nav" },
+        { "to": "settings", "label": "Settings", "kind": "nav" },
+        { "to": "fund", "label": "Back to Fund", "kind": "link" },
+        { "to": "fund-request", "label": "Request row / finding request link", "kind": "link" }
+      ],
+      "api": [
+        { "endpoint": "GET /api/system", "app": "backend", "trigger": "load", "label": "Shell useApi (AI agents status)" },
+        { "endpoint": "GET /api/market/config", "app": "backend", "trigger": "load", "label": "WalletRoot market config" },
+        { "endpoint": "GET /api/auth/me", "app": "backend", "trigger": "load", "label": "WalletRoot useAuth" },
+        { "endpoint": "GET /api/market/registry/:target", "app": "backend", "trigger": "load", "label": "useApi registry (polled 15s)" },
+        { "endpoint": "GET /api/market/findings/:rid/:fid/verify", "app": "backend", "trigger": "action", "label": "FindingCard verify" }
+      ]
+    }
+  ]
+}

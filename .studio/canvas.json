@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "positions": {
+    "screen:web/overview": {
+      "x": 1576,
+      "y": 0
+    },
+    "screen:web/audits": {
+      "x": 1576,
+      "y": 2520
+    },
+    "screen:web/audit-new": {
+      "x": 1576,
+      "y": 1260
+    },
+    "screen:web/audit-run": {
+      "x": 3928,
+      "y": 1021
+    },
+    "screen:web/audit-run-changes": {
+      "x": 5147,
+      "y": 1260
+    },
+    "screen:web/audit-run-report": {
+      "x": 6702,
+      "y": 1260
+    },
+    "screen:web/audit-run-activity": {
+      "x": 8257,
+      "y": 1260
+    },
+    "screen:web/monitoring": {
+      "x": 1576,
+      "y": 3780
+    },
+    "screen:web/monitoring-session": {
+      "x": 3592,
+      "y": 3780
+    },
+    "screen:web/settings": {
+      "x": 1576,
+      "y": 5040
+    },
+    "screen:web/not-found": {
+      "x": 1576,
+      "y": 6300
+    },
+    "screen:web/fund": {
+      "x": 3152,
+      "y": 7480
+    },
+    "screen:web/fund-new": {
+      "x": 5168,
+      "y": 7480
+    },
+    "screen:web/fund-request": {
+      "x": 5168,
+      "y": 8660
+    },
+    "screen:web/controller": {
+      "x": 7184,
+      "y": 7480
+    },
+    "screen:web/registry": {
+      "x": 7184,
+      "y": 8660
+    },
+    "screen:web/fund-lab": {
+      "x": 3152,
+      "y": 9840
+    },
+    "screen:web/fund-lab-request": {
+      "x": 5168,
+      "y": 9840
+    },
+    "screen:pitch/title": {
+      "x": 0,
+      "y": 7872
+    },
+    "screen:pitch/problem-news": {
+      "x": 2150,
+      "y": 7872
+    },
+    "screen:pitch/problem-impact": {
+      "x": 4300,
+      "y": 7872
+    },
+    "screen:pitch/problem-clock-forward": {
+      "x": 6450,
+      "y": 7872
+    },
+    "screen:pitch/problem-clock-rewind": {
+      "x": 8600,
+      "y": 7872
+    },
+    "screen:pitch/problem-dao": {
+      "x": 10750,
+      "y": 7872
+    },
+    "screen:pitch/problem-ai-attackers": {
+      "x": 0,
+      "y": 9276
+    },
+    "screen:pitch/solution": {
+      "x": 2150,
+      "y": 9276
+    },
+    "screen:pitch/demo-attack": {
+      "x": 4300,
+      "y": 9276
+    },
+    "screen:pitch/demo-proof": {
+      "x": 6450,
+      "y": 9276
+    },
+    "screen:pitch/demo-fix": {
+      "x": 8600,
+      "y": 9276
+    },
+    "screen:pitch/monitor": {
+      "x": 10750,
+      "y": 9276
+    },
+    "screen:pitch/market": {
+      "x": 0,
+      "y": 10680
+    },
+    "screen:pitch/business-model": {
+      "x": 2150,
+      "y": 10680
+    },
+    "screen:pitch/competition": {
+      "x": 4300,
+      "y": 10680
+    },
+    "screen:pitch/team": {
+      "x": 6450,
+      "y": 10680
+    },
+    "screen:pitch/close": {
+      "x": 8600,
+      "y": 10680
+    },
+    "variants:pitch/706c144c-add6-4fef-a885-c97707aecf13": {
+      "x": 14325,
+      "y": 9027
+    },
+    "endpoint:backend/GET /api/runs/:run_id": {
+      "x": 10897,
+      "y": 1638
+    },
+    "endpoint:backend/GET /api/runs/:run_id/events": {
+      "x": 10897,
+      "y": 1976
+    },
+    "endpoint:backend/GET /api/runs/:run_id/file": {
+      "x": 10897,
+      "y": 2314
+    },
+    "endpoint:backend/GET /api/runs/:run_id/report.:fmt": {
+      "x": 10897,
+      "y": 2652
+    },
+    "endpoint:backend/GET /api/runs/:run_id/stream": {
+      "x": 10897,
+      "y": 2990
+    },
+    "endpoint:backend/GET /api/runs": {
+      "x": 10897,
+      "y": 1300
+    },
+    "endpoint:backend/POST /api/runs": {
+      "x": 10897,
+      "y": 3328
+    },
+    "endpoint:backend/GET /api/samples": {
+      "x": 10897,
+      "y": 416
+    },
+    "endpoint:backend/GET /api/system": {
+      "x": 10897,
+      "y": 754
+    },
+    "endpoint:backend/GET /api/monitor/sessions": {
+      "x": 10897,
+      "y": 3874
+    },
+    "endpoint:backend/GET /api/monitor/sessions/:sid": {
+      "x": 10897,
+      "y": 4212
+    },
+    "endpoint:backend/GET /api/monitor/sessions/:sid/events": {
+      "x": 10897,
+      "y": 4550
+    },
+    "endpoint:backend/GET /api/monitor/sessions/:sid/stream": {
+      "x": 10897,
+      "y": 4888
+    },
+    "endpoint:backend/POST /api/monitor/drill": {
+      "x": 10897,
+      "y": 5226
+    },
+    "endpoint:backend/POST /api/monitor/respond/plan": {
+      "x": 10897,
+      "y": 5564
+    },
+    "endpoint:backend/POST /api/monitor/sessions/:sid/stop": {
+      "x": 10897,
+      "y": 5902
+    },
+    "endpoint:backend/POST /api/monitor/watch": {
+      "x": 10897,
+      "y": 6240
+    },
+    "endpoint:backend/GET /api/auth/me": {
+      "x": 21170,
+      "y": 1040
+    },
+    "endpoint:backend/GET /api/auth/nonce": {
+      "x": 21170,
+      "y": 1378
+    },
+    "endpoint:backend/POST /api/auth/verify": {
+      "x": 21170,
+      "y": 1716
+    },
+    "endpoint:backend/GET /api/market/config": {
+      "x": 21170,
+      "y": 2262
+    },
+    "endpoint:backend/POST /api/market/requests": {
+      "x": 21170,
+      "y": 2808
+    },
+    "endpoint:backend/POST /api/market/requests/:rid/confirm": {
+      "x": 21170,
+      "y": 3146
+    },
+    "endpoint:backend/GET /api/market/requests": {
+      "x": 21170,
+      "y": 3484
+    },
+    "endpoint:backend/GET /api/market/requests/:rid": {
+      "x": 21170,
+      "y": 3822
+    },
+    "endpoint:backend/POST /api/market/requests/:rid/disclose": {
+      "x": 21170,
+      "y": 4160
+    },
+    "endpoint:backend/POST /api/market/requests/:rid/finalize": {
+      "x": 21170,
+      "y": 4498
+    },
+    "endpoint:backend/POST /api/market/requests/:rid/settle": {
+      "x": 21170,
+      "y": 4836
+    },
+    "endpoint:backend/POST /api/market/requests/:rid/start-audit": {
+      "x": 21170,
+      "y": 5174
+    },
+    "endpoint:backend/POST /api/market/requests/:rid/withdraw-rewards": {
+      "x": 21170,
+      "y": 5512
+    },
+    "endpoint:backend/GET /api/market/controller/:rid": {
+      "x": 21170,
+      "y": 6058
+    },
+    "endpoint:backend/GET /api/market/controller/:rid/findings": {
+      "x": 21170,
+      "y": 6396
+    },
+    "endpoint:backend/GET /api/market/controller/:rid/pact": {
+      "x": 21170,
+      "y": 6734
+    },
+    "endpoint:backend/POST /api/market/controller/:rid/challenge": {
+      "x": 21170,
+      "y": 7072
+    },
+    "endpoint:backend/POST /api/market/controller/:rid/llm-consent": {
+      "x": 21170,
+      "y": 7410
+    },
+    "endpoint:backend/POST /api/market/controller/:rid/pact": {
+      "x": 21170,
+      "y": 7748
+    },
+    "endpoint:backend/POST /api/market/controller/:rid/pact/confirm": {
+      "x": 21170,
+      "y": 8086
+    },
+    "endpoint:backend/POST /api/market/controller/:rid/pact/sign": {
+      "x": 21170,
+      "y": 8424
+    },
+    "endpoint:backend/POST /api/market/controller/:rid/verify": {
+      "x": 21170,
+      "y": 8762
+    },
+    "endpoint:backend/GET /api/market/findings/:rid/:fid/private": {
+      "x": 21170,
+      "y": 9308
+    },
+    "endpoint:backend/GET /api/market/reports/:rid/private": {
+      "x": 21170,
+      "y": 9646
+    },
+    "endpoint:backend/POST /api/market/findings/:rid/:fid/approve-disclosure": {
+      "x": 21170,
+      "y": 9984
+    },
+    "endpoint:backend/POST /api/market/findings/:rid/:fid/attest": {
+      "x": 21170,
+      "y": 10322
+    },
+    "endpoint:backend/POST /api/market/findings/:rid/:fid/deployed": {
+      "x": 21170,
+      "y": 10660
+    },
+    "endpoint:backend/POST /api/market/findings/:rid/:fid/fix-review": {
+      "x": 21170,
+      "y": 10998
+    },
+    "endpoint:backend/POST /api/market/findings/:rid/:fid/run": {
+      "x": 21170,
+      "y": 11336
+    },
+    "endpoint:backend/POST /api/market/findings/:rid/:fid/verify-deployments": {
+      "x": 21170,
+      "y": 11674
+    },
+    "endpoint:backend/GET /api/market/jobs/:job_id/events": {
+      "x": 21170,
+      "y": 12220
+    },
+    "endpoint:backend/GET /api/market/registry/:target": {
+      "x": 21170,
+      "y": 12766
+    },
+    "endpoint:backend/GET /api/market/findings/:rid/:fid/verify": {
+      "x": 21170,
+      "y": 13104
+    },
+    "endpoint:backend/GET /api/market/reports/:rid/summary": {
+      "x": 21170,
+      "y": 13442
+    },
+    "endpoint:backend/POST /api/market/dev/time-travel": {
+      "x": 21170,
+      "y": 13988
+    }
+  }
+}

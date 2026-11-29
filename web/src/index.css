@@ -7,7 +7,7 @@
   The theme: black, white and one loud lime. Heavy display type, soft white tiles on grey.
 
   brand   the product's own action: primary buttons, the active nav marker, "live"
-  signal  a threat: an open finding, a critical alert, a failed check
+  bad     a threat: an open finding, a critical alert, a failed check
   ok      resolved or met        warn  unsure
   on-*    text colour that sits on top of that solid colour
   side-*  the navigation rail
@@ -33,9 +33,6 @@
   --color-brand-soft: #f0fdc4;
   --color-on-brand: #0b0b0c;
 
-  --color-signal: #e5383b;
-  --color-signal-soft: #fdebeb;
-  --color-signal-line: #f5bfc0;
   --color-bad: #e5383b;
   --color-bad-soft: #fdebeb;
   --color-bad-line: #f5bfc0;

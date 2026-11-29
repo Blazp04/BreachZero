@@ -4,6 +4,11 @@ Each detector receives a TxContext (one transaction that touched a watched contr
 enriched with receipt, logs, call trace and state probes) plus shared MonitorState, and
 returns zero or more Alerts. Detectors are deliberately simple and explainable: every
 alert carries the evidence that triggered it.
+
+Two detectors look past the single transaction, because some attacks cannot be seen in
+one: `attack_contract_deployed` reads the code of newly created contracts (the transaction
+need not touch the watched contract at all), and `outflow_burst` adds up withdrawals over a
+window of blocks.
 """
 
 from __future__ import annotations
@@ -12,7 +17,7 @@ import statistics
 import uuid
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 from web3 import Web3
 
@@ -45,6 +50,17 @@ FLASH_LOAN_TOPICS = {
     sig_topic("FlashLoan(address,address,uint256,uint256)"): "Balancer FlashLoan",
     sig_topic("Flash(address,address,uint256,uint256,uint256,uint256)"): "Uniswap V3 Flash",
 }
+# Functions a contract must expose to receive a flash loan from the common lenders. New code that
+# both names a watched contract and can take a flash loan has the shape of a typical attack contract.
+FLASH_LOAN_CALLBACK_SIGS = [
+    "receiveFlashLoan(address[],uint256[],uint256[],bytes)",          # Balancer
+    "executeOperation(address[],uint256[],uint256[],address,bytes)",  # Aave flashLoan
+    "executeOperation(address,uint256,uint256,address,bytes)",        # Aave V3 flashLoanSimple
+    "onFlashLoan(address,address,uint256,uint256,bytes)",             # ERC-3156
+    "uniswapV3FlashCallback(uint256,uint256,bytes)",
+    "uniswapV2Call(address,uint256,uint256,bytes)",
+]
+FLASH_LOAN_CALLBACKS = {bytes.fromhex(selector(s)[2:]): s for s in FLASH_LOAN_CALLBACK_SIGS}
 DEFAULT_PRIVILEGED_SIGS = [
     "transferOwnership(address)", "renounceOwnership()", "acceptOwnership()", "setOwner(address)",
     "grantRole(bytes32,address)", "revokeRole(bytes32,address)", "renounceRole(bytes32,address)",
@@ -72,6 +88,25 @@ class WatchedContract:
 
 
 @dataclass
+class Creation:
+    """One contract created in a transaction: a deployment transaction or a CREATE/CREATE2 frame."""
+    deployer: str               # account that executed the creation (an EOA, or a factory contract)
+    address: str
+    init_code: bytes = b""      # creation input: constructor code plus encoded constructor arguments
+    runtime_code: bytes = b""   # what ended up deployed (empty when everything ran in the constructor)
+    kind: str = "transaction"   # "transaction" | "CREATE" | "CREATE2"
+
+
+class Outflow(NamedTuple):
+    """One transaction's native outflow from a watched contract, kept for `outflow_burst`."""
+    block: int
+    wei: int
+    sender: str
+    tx: str
+    balance_before: int | None
+
+
+@dataclass
 class TxContext:
     chain_id: int
     block: int
@@ -86,6 +121,7 @@ class TxContext:
     probe_changes: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     caller_code_age: int | None = None  # blocks since the direct caller contract appeared (None = EOA/unknown)
     direct_caller: str | None = None
+    creations: list[Creation] = field(default_factory=list)  # contracts created in this tx
 
     @property
     def sender(self) -> str:
@@ -106,6 +142,10 @@ class MonitorState:
     outflow_history: dict[str, deque] = field(default_factory=lambda: defaultdict(lambda: deque(maxlen=200)))
     failures: dict[tuple[str, str], deque] = field(default_factory=lambda: defaultdict(lambda: deque(maxlen=50)))
     sender_alerts: dict[tuple[str, str], deque] = field(default_factory=lambda: defaultdict(lambda: deque(maxlen=50)))
+    # outflow_burst: Outflow entries of the current window per watched contract, oldest first,
+    # and the block of the alert already raised for the burst that is still going on.
+    drain_history: dict[str, deque] = field(default_factory=lambda: defaultdict(lambda: deque(maxlen=2000)))
+    drain_fired_at: dict[str, int] = field(default_factory=dict)
 
 
 def _alert(ctx: TxContext, detector: str, severity: Severity, title: str, behavior: str, evidence: dict,
@@ -126,6 +166,64 @@ def _addr_topic(t) -> str:
 
 def _hex(x) -> str:
     return x if isinstance(x, str) else "0x" + bytes(x).hex()
+
+
+def _bytes(x) -> bytes:
+    """Code or calldata as bytes, whether the node gave a hex string, bytes or nothing."""
+    if not x:
+        return b""
+    if isinstance(x, str):
+        try:
+            return bytes.fromhex(x.removeprefix("0x"))
+        except ValueError:
+            return b""
+    return bytes(x)
+
+
+def push4_operands(code: bytes) -> set[bytes]:
+    """Operands of every PUSH4 in `code`. Walks the opcodes so that four bytes sitting inside a
+    longer push (an address, a hash) are not mistaken for a function selector."""
+    found: set[bytes] = set()
+    i = 0
+    while i < len(code):
+        op = code[i]
+        if 0x60 <= op <= 0x7F:  # PUSH1..PUSH32 carry op - 0x5f operand bytes
+            if op == 0x63:
+                found.add(code[i + 1:i + 5])
+            i += op - 0x5F
+        i += 1
+    return found
+
+
+def creations_in_trace(trace: dict | None) -> list[Creation]:
+    """Every contract a callTracer trace shows being created and kept: the transaction itself when
+    it is a deployment, and each CREATE/CREATE2 frame below it. The tracer reports the deployed
+    code as the frame's output."""
+    found: list[Creation] = []
+    stack = [(trace, False)] if trace else []
+    while stack:
+        f, undone = stack.pop()
+        undone = undone or f.get("error") is not None  # a failed frame undoes everything created below it
+        if f.get("type") in ("CREATE", "CREATE2") and not undone and f.get("to"):
+            found.append(Creation(deployer=(f.get("from") or "").lower(), address=f["to"].lower(),
+                                  init_code=_bytes(f.get("input")), runtime_code=_bytes(f.get("output")),
+                                  kind="transaction" if f is trace else f["type"]))
+        stack.extend((c, undone) for c in reversed(f.get("calls") or []))
+    return found
+
+
+def creation_reference(creation: Creation, address: str) -> str | None:
+    """Where a created contract embeds `address`: "runtime_code", "init_code", "both" or None."""
+    raw = bytes.fromhex(address.lower().removeprefix("0x"))
+    # The compiler stores a constant without its leading zero bytes, so an address that starts
+    # with zeros is matched on its significant part (kept long enough to stay unambiguous).
+    needle = raw.lstrip(b"\x00")
+    if len(needle) < 12:
+        needle = raw
+    in_runtime, in_init = needle in creation.runtime_code, needle in creation.init_code
+    if in_runtime and in_init:
+        return "both"
+    return "runtime_code" if in_runtime else "init_code" if in_init else None
 
 
 # ---------------------------------------------------------------------------- detectors
@@ -246,9 +344,17 @@ def reentrancy_trace(ctx: TxContext, st: MonitorState, th: dict) -> list[Alert]:
 
     def walk(frame: dict, ancestors: list[str]):
         # ancestors = targets of all enclosing call frames. A frame into the watched contract
-        # while it is already on the stack (and not a direct self-call) is a re-entry.
+        # while it is already on the stack (and not a self-call) is a re-entry.
         to = (frame.get("to") or "").lower()
-        if to == target and target in ancestors and ancestors[-1] != target:
+        # A self-call is one the contract makes itself. Behind a proxy the frame directly above is
+        # the implementation (reached by delegatecall), so the caller of the frame is checked too:
+        # a proxy that calls or delegatecalls its own address is not being re-entered by anyone.
+        own = ancestors[-1] == target if ancestors else False
+        own = own or (frame.get("from") or "").lower() == target
+        # A STATICCALL back into the contract cannot change it (a recipient reading a balance in
+        # its receive hook is ordinary); only a call that could write state counts as a re-entry.
+        if (to == target and target in ancestors and not own
+                and (frame.get("type") or "CALL").upper() != "STATICCALL"):
             hits.append([(ctx.trace.get("from") or "").lower(), *ancestors, f"{to} ({frame.get('type', 'CALL')})"])
         for c in frame.get("calls") or []:
             walk(c, ancestors + [to])
@@ -308,8 +414,113 @@ def failed_tx_burst(ctx: TxContext, st: MonitorState, th: dict) -> list[Alert]:
     return []
 
 
+# Evidence lists at most this many transactions of a burst; `tx_count` always holds the real number.
+BURST_LISTED_TXS = 100
+
+
+def outflow_burst(ctx: TxContext, st: MonitorState, th: dict) -> list[Alert]:
+    """Drain split over several transactions. One large withdrawal is `value_outflow`'s job; this
+    adds up native outflows over a window of blocks and never fires for one transaction alone."""
+    key = ctx.watched.address.lower()
+    hist = st.drain_history[key]
+    window = int(th["drain_window_blocks"])
+    while hist and ctx.block - hist[0].block >= window:
+        hist.popleft()
+    # A reverted transaction moved nothing; a transaction seen twice must not be counted twice.
+    added = bool(ctx.native_out) and not ctx.failed and all(o.tx != ctx.hash for o in hist)
+    if added:
+        hist.append(Outflow(ctx.block, ctx.native_out, ctx.sender, ctx.hash, ctx.balance_before))
+    total = sum(o.wei for o in hist)
+    # Balance at the start of the window: the earliest one recorded for a transaction still in it.
+    base = next((o.balance_before for o in hist if o.balance_before), None)
+    pct = total / base * 100 if base else None
+    over = pct is not None and pct >= th["drain_pct"] and len(hist) >= max(2, int(th["drain_min_txs"]))
+    # One alert per burst. Re-arm once the windowed total is back under the threshold, or after a
+    # full window, so a drain that keeps going is reported again at most once per window.
+    fired = st.drain_fired_at.get(key)
+    if fired is not None and (not over or ctx.block - fired >= window):
+        del st.drain_fired_at[key]
+        fired = None
+    if not (added and over and fired is None):
+        return []
+    st.drain_fired_at[key] = ctx.block
+
+    by_sender: dict[str, int] = {}
+    for o in hist:
+        by_sender[o.sender] = by_sender.get(o.sender, 0) + o.wei
+    largest = max(o.wei for o in hist)
+    listed = list(hist)[-BURST_LISTED_TXS:]
+    alert = _alert(
+        ctx, "outflow_burst", Severity.CRITICAL,
+        f"Burst of ETH outflows: {total / 1e18:.4f} ETH in {len(hist)} transactions",
+        f"{len(hist)} transactions from {len(by_sender)} sender{'s' if len(by_sender) > 1 else ''} took "
+        f"{total / 1e18:.4f} ETH out of the contract "
+        f"between blocks {hist[0].block} and {ctx.block} (window of {window} blocks). That is {pct:.1f}% of the "
+        f"balance at the start of the window (threshold {th['drain_pct']}%). The largest single transaction "
+        f"moved {largest / 1e18:.4f} ETH ({largest / base * 100:.1f}%).",
+        {"window_blocks": window, "from_block": hist[0].block, "to_block": ctx.block, "tx_count": len(hist),
+         "wei_out_total": str(total), "balance_window_start_wei": str(base), "pct_of_balance": pct,
+         "largest_tx_wei": str(largest), "senders": list(by_sender),
+         "wei_out_by_sender": {s: str(v) for s, v in by_sender.items()},
+         "outflows": [{"block": o.block, "tx": o.tx, "sender": o.sender, "wei_out": str(o.wei)} for o in listed]},
+        ["Check whether the recipients are entitled to these funds",
+         "If the withdrawals are not expected, pause withdrawals for the affected market (requires authorization)",
+         "Compare the contract's accounting with its balance"],
+        score_bonus=int(min(10, pct / 10)),
+        assessment="A drain can be split into many withdrawals that each look ordinary, so only the total over a "
+                   "short window shows it. Many users withdrawing at the same time produce the same pattern: "
+                   "check who received the funds.")
+    alert.transactions = [o.tx for o in listed]
+    return [alert]
+
+
+REFERENCE_WORDING = {"runtime_code": "runtime code", "init_code": "creation input (constructor code or arguments)",
+                     "both": "runtime code and creation input"}
+
+
+def attack_contract_deployed(ctx: TxContext, st: MonitorState, th: dict) -> list[Alert]:
+    """A new contract whose code names the watched contract, deployed by someone outside the
+    trusted set. Attack contracts are normally deployed before they are used, so this can come
+    earlier than any transaction that touches the watched contract."""
+    out = []
+    target = ctx.watched.address.lower()
+    trusted = ctx.watched.trusted_admins
+    for c in ctx.creations:
+        deployer, created = c.deployer.lower(), c.address.lower()
+        where = creation_reference(c, target)
+        if not where or created == target:
+            continue
+        # Expected deployments: an admin's own (sent directly or through a factory), and child
+        # contracts the watched contract creates itself.
+        if deployer in trusted or ctx.sender in trusted or deployer == target:
+            continue
+        selectors = push4_operands(c.runtime_code)
+        callbacks = [sig for sel, sig in FLASH_LOAN_CALLBACKS.items() if sel in selectors]
+        name = ctx.watched.name or ctx.watched.address
+        out.append(_alert(
+            ctx, "attack_contract_deployed", Severity.HIGH if callbacks else Severity.MEDIUM,
+            f"New contract from an untrusted deployer references {name}",
+            f"{deployer} deployed {created} ({len(c.runtime_code)} bytes of runtime code)"
+            + (f" in a transaction sent by {ctx.sender}" if ctx.sender != deployer else "")
+            + f". The address of the watched contract is embedded in its {REFERENCE_WORDING[where]}."
+            + (f" Its runtime code can receive flash loans: {', '.join(callbacks)}." if callbacks else "")
+            + " This is a precursor signal, not proof of an attack: integrators legitimately deploy contracts "
+              "that reference a protocol.",
+            {"deployer": deployer, "created_address": created, "creation_tx": ctx.hash, "creation_kind": c.kind,
+             "runtime_code_size": len(c.runtime_code), "reference_in": where, "flash_loan_callbacks": callbacks},
+            ["Review the bytecode or verified source of the new contract, and who funded its deployer",
+             "Watch the new contract for calls into the watched contract",
+             "If further signals follow, consider a scoped pause of the affected market (requires authorization)"],
+            assessment="Attack contracts are usually deployed some time before the first attack transaction, which "
+                       "leaves a window to review the new contract. "
+                       + ("A flash-loan callback in the same code is common in attack contracts and in ordinary "
+                          "arbitrage or liquidation bots alike." if callbacks else
+                          "A reference to the watched contract alone says nothing about intent.")))
+    return out
+
+
 DETECTORS = [privileged_events, privileged_calls, state_probes, value_outflow, reentrancy_trace,
-             flash_loan, fresh_contract_caller, failed_tx_burst]
+             flash_loan, fresh_contract_caller, failed_tx_burst, outflow_burst, attack_contract_deployed]
 
 
 def correlate(alerts: list[Alert], ctx: TxContext, st: MonitorState, th: dict) -> list[Alert]:

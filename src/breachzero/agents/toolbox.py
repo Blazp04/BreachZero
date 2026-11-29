@@ -51,6 +51,11 @@ class Engagement:
     coverage_notes: str | None = None
     agent_residual_risks: list[str] = field(default_factory=list)
     remediation: dict | None = None
+    # Guard rules the audit agent proposed (breachzero.firewall.generate): candidates only, each with
+    # the result of the check it got when it was proposed. The desk that runs that check is built on
+    # first use.
+    guard_proposals: list[dict] = field(default_factory=list)
+    guard_desk: object | None = None
 
     def next_finding_id(self) -> str:
         return f"F-{len(self.findings) + 1:03d}"
@@ -116,6 +121,23 @@ class TriageIn(BaseModel):
     verdict: Literal["true_positive", "false_positive"]
     finding_id: str | None = Field(None, description="Linked finding id when true_positive")
     justification: str
+
+
+class GuardCaptureIn(BaseModel):
+    name: str = Field(description="Identifier the condition refers to, e.g. ownerBefore")
+    expression: str = Field(description="Solidity expression evaluated BEFORE the call, e.g. owner or balances[msg.sender]")
+    type: str = Field("uint256", description="Solidity value type of the expression: address, bool, uintN, intN or bytesN")
+
+
+class ProposeGuardRuleIn(BaseModel):
+    id: str = Field(description="Short lower-case ASCII id (letters, digits, . _ -; at most 31 characters), "
+                                "e.g. fee-recipient-set. A violation reverts with InvariantViolated(id).")
+    description: str = Field(description="The rule in one plain sentence")
+    condition: str = Field(description="One Solidity boolean expression over the contract's state AFTER the call, "
+                                       "written as inside the contract (state variables by name, msg.sender, "
+                                       "address(this).balance, captured names). A guarded call reverts when it is false.")
+    captures: list[GuardCaptureIn] = Field(default_factory=list, description="Values to read before the call and use in the condition")
+    finding_id: str | None = Field(None, description="The finding this rule relates to, e.g. F-001")
 
 
 class FinishAuditIn(BaseModel):
@@ -349,6 +371,14 @@ def audit_tools(eng: Engagement) -> list[AgentTool]:
         return {"tool_finding": tf.id, "triage": tf.triage,
                 "untriaged_remaining": [t.id for t in eng.tool_findings.values() if t.triage is None]}
 
+    def propose_guard_rule(a: ProposeGuardRuleIn):
+        # Imported here: the firewall package is only needed when a rule is actually proposed.
+        from breachzero.firewall.generate import propose_rule
+
+        if a.finding_id and a.finding_id not in eng.findings:
+            raise ToolError(f"finding {a.finding_id} does not exist; record it first")
+        return propose_rule(eng, a.model_dump())
+
     def finish(a: FinishAuditIn):
         eng.agent_summary, eng.coverage_notes = a.summary, a.coverage_notes
         eng.agent_residual_risks = a.residual_risks
@@ -368,6 +398,11 @@ def audit_tools(eng: Engagement) -> list[AgentTool]:
         AgentTool("record_finding", "Record or update a finding. With a regression test the harness re-runs "
                   "it independently to confirm the issue.", RecordFindingIn, record),
         AgentTool("triage_tool_finding", "Mark an automated tool finding as true or false positive.", TriageIn, triage),
+        AgentTool("propose_guard_rule", "Propose an invariant for the on-chain guard that BreachZero generates from "
+                  "this audit: a condition that must hold after every guarded call. It is policy-checked, compiled "
+                  "into a guarded copy of the original contract and run against the intended-behaviour tests; a "
+                  "rule that does not compile or breaks them is rejected with the reason. You can only add "
+                  "candidates.", ProposeGuardRuleIn, propose_guard_rule),
         AgentTool("finish_audit", "Submit the audit when done.", FinishAuditIn, finish, terminal=True),
     ]
 

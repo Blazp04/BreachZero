@@ -1,7 +1,8 @@
-import { HandCoins, LayoutGrid, Plus, Radar, ScanSearch, Settings as SettingsIcon } from "lucide-react";
+import { BrickWall, HandCoins, LayoutGrid, Plus, Radar, Rocket, ScanSearch, Settings as SettingsIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useMatch } from "react-router-dom";
 import { useApi, type SystemInfo } from "../lib/api";
+import { WalletSlot } from "../lib/wallet";
 import { AnimatedMark, Mark, Wordmark } from "./Brand";
 import { cx } from "./ui";
 
@@ -9,7 +10,9 @@ const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
   { to: "/audits", label: "Audits", icon: ScanSearch },
   { to: "/monitoring", label: "Monitoring", icon: Radar },
-  { to: "/launch", label: "Request an audit", icon: HandCoins },
+  { to: "/firewall", label: "Firewall", icon: BrickWall },
+  { to: "/fund", label: "Fund", icon: HandCoins },
+  { to: "/launch", label: "Request an audit", icon: Rocket },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
@@ -28,8 +31,6 @@ export function Logo() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const sys = useApi<SystemInfo>("/api/system");
-  const tools = sys.data?.tools ?? [];
-  const ready = tools.filter((t) => t.installed).length;
   // A single audit is laid out as one fixed screen (see the "fit" variant), so it owns the full height.
   const run = useMatch("/audits/:id");
   const fixed = !!run && run.params.id !== "new";
@@ -69,16 +70,15 @@ export function Shell({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
-        <Link to="/settings" className="mt-auto hidden border-t border-side-line pt-4 text-[12px] leading-[1.9] text-side-muted hover:text-side-ink lg:block">
+        {/* The wallet button (RainbowKit's ConnectButton) is drawn into this slot once there is a chain to connect to. */}
+        <WalletSlot className="mt-auto mb-3 empty:mb-0" />
+        <Link to="/settings" className="hidden border-t border-side-line pt-4 text-[12px] leading-[1.9] text-side-muted hover:text-side-ink lg:block">
           {sys.data ? (
-            <>
-              <SideStat label="Toolchain" value={`${ready}/${tools.length}`} tone={ready === tools.length ? "ok" : "warn"} />
-              <SideStat label="AI agents" value={sys.data.ai.configured ? "on" : "off"} tone={sys.data.ai.configured ? "ok" : "idle"} />
-            </>
+            <SideStat label="AI agents" value={sys.data.ai.configured ? "on" : "off"} tone={sys.data.ai.configured ? "ok" : "idle"} />
           ) : sys.error ? (
             <span className="text-bad">API not reachable</span>
           ) : (
-            <span className="skeleton block h-9 opacity-40" />
+            <span className="skeleton block h-[23px] opacity-40" />
           )}
         </Link>
       </aside>

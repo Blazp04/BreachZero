@@ -42,11 +42,11 @@ export function Verdict({ view, status, error, elapsed }: { view: RunState; stat
       className={cx("mb-3.5 flex shrink-0 items-center gap-6 rounded-(--radius-card) py-3 pr-7 pl-6", ok ? "bg-brand text-on-brand" : "bg-surface")}
     >
       {score ? (
-        <div className={cx(TITLE, "shrink-0 text-[56px] leading-[0.9] tracking-[-0.06em] tabular-nums", !ok && "text-signal")} title={`${score.passed} of ${score.total} acceptance criteria met`}>
+        <div className={cx(TITLE, "shrink-0 text-[56px] leading-[0.9] tracking-[-0.06em] tabular-nums", !ok && "text-bad")} title={`${score.passed} of ${score.total} acceptance criteria met`}>
           {score.passed}<span className="text-[27px] tracking-[-0.03em]">/{score.total}</span>
         </div>
       ) : (
-        <span className={cx("flex size-12 shrink-0 items-center justify-center rounded-full text-on-status", failed ? "bg-signal" : "bg-warn")}>
+        <span className={cx("flex size-12 shrink-0 items-center justify-center rounded-full text-on-status", failed ? "bg-bad" : "bg-warn")}>
           <TriangleAlert size={23} strokeWidth={2} />
         </span>
       )}
@@ -61,7 +61,7 @@ export function Verdict({ view, status, error, elapsed }: { view: RunState; stat
               <dt className={cx("text-[11.5px] font-medium", ok ? "text-on-brand/60" : "text-muted")}>{s.label}</dt>
               <dd className={cx(TITLE, "mt-0.5 text-[22px] leading-7 whitespace-nowrap tabular-nums")}>
                 {s.value}
-                {s.note && <span className={cx("ml-1.5 font-sans text-[11.5px] font-semibold tracking-normal", s.noteTone === "bad" ? "text-signal" : ok ? "text-on-brand/70" : "text-ok")}>{s.note}</span>}
+                {s.note && <span className={cx("ml-1.5 font-sans text-[11.5px] font-semibold tracking-normal", s.noteTone === "bad" ? "text-bad" : ok ? "text-on-brand/70" : "text-ok")}>{s.note}</span>}
               </dd>
             </div>
           ))}

@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from breachzero.sandbox.workspace import ROOT
 from breachzero.server import audits as A
+from breachzero.server import firewall as F
 from breachzero.server import monitors as M
 from breachzero.server.core import EventLog
 from breachzero.store import Store
@@ -118,19 +119,63 @@ def _stream(log: EventLog | None, after: int) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-def create_app(store: Store | None = None) -> FastAPI:
+# Paths that stay reachable without an operator session when BREACHZERO_REQUIRE_AUTH is on. The
+# marketplace routes authorize every call themselves; health and sign-in must be open. The firewall's
+# attest route and its EIP-3668 gateway (/api/firewall/ccip, the same question asked by a wallet
+# library) are the ones a protected protocol's own users call (the screener rate-limits both); the
+# rest of /api/firewall is operator console.
+_OPEN_API = ("/api/health", "/api/auth/", "/api/market/", "/api/docs", "/api/openapi.json", "/api/firewall/attest",
+             "/api/firewall/ccip")
+
+
+def create_app(store: Store | None = None, market=None, firewall: F.FirewallManager | None = None) -> FastAPI:
     store = store or Store.from_env(A.RUNS)
     store.init()  # schema, and close out work a previous process left running
     audits, monitors = A.AuditManager(store=store), M.MonitorManager(store=store)
     audits.sync_from_disk()
     monitors.sync_from_disk()
+    firewall = firewall or F.FirewallManager(store=store)
+    firewall.attach_in_background()  # only when BREACHZERO_FIREWALL_DEPLOYMENT names a manifest; never blocks
+    if market is None:
+        from breachzero.marketplace.service import Marketplace
+
+        market = Marketplace(store)
+    watcher = market.start_watcher() if market.chain is not None else None
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         yield
+        if watcher is not None:
+            watcher.set()
+        firewall.shutdown()
         store.close()
 
     app = FastAPI(title="BreachZero", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+    app.state.market = market
+
+    if (os.environ.get("BREACHZERO_REQUIRE_AUTH") or "").lower() in {"1", "true", "yes"}:
+        # The operator console (audit runs, monitoring) was built for loopback use and has no
+        # access control of its own. On a deployment that also serves the public marketplace,
+        # this switch puts it behind an operator's wallet session.
+        from fastapi.responses import JSONResponse
+
+        from breachzero.marketplace.auth import COOKIE
+        from breachzero.marketplace.models import Role
+
+        @app.middleware("http")
+        async def operators_only(request, call_next):
+            path = request.url.path
+            if path.startswith("/api/") and not path.startswith(_OPEN_API):
+                session = market.auth.session(request.cookies.get(COOKIE))
+                if session is None:
+                    return JSONResponse({"detail": "sign in with an operator wallet"}, status_code=401)
+                if Role.OPERATOR not in market.perms.global_roles(session.address):
+                    return JSONResponse({"detail": "this area is for BreachZero operators"}, status_code=403)
+            return await call_next(request)
+
+    from breachzero.marketplace.api import mount as mount_market
+
+    mount_market(app, market)
     cache: dict = {}
     # Tool versions take a few seconds to collect; have them ready before the first page load.
     threading.Thread(target=lambda: cache.setdefault("tools", _tool_status()), daemon=True).start()
@@ -148,6 +193,7 @@ def create_app(store: Store | None = None) -> FastAPI:
         acc = yaml.safe_load((ROOT / "config/acceptance.yaml").read_text())
         return {"tools": cache["tools"], "acceptance": acc, "depths": A.DEPTHS,
                 "ai": {"configured": ai_configured(), "model": "claude-opus-5-5"},
+                "market_ai": market.config().get("llm"),
                 "guardrails": [{"title": t, "detail": d} for t, d in GUARDRAILS]}
 
     @app.get("/api/samples")
@@ -252,6 +298,9 @@ def create_app(store: Store | None = None) -> FastAPI:
             return M.response_plan(req.chain_id, req.contract, req.action, req.sandbox)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+
+    # ------------------------------------------------------------------ contract firewall
+    F.mount(app, firewall, _stream, run_dir=audits._dir)
 
     # ------------------------------------------------------------------ web app
     if (DIST / "index.html").exists():

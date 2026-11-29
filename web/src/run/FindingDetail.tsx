@@ -120,7 +120,7 @@ function sectionsOf(f: Finding, test: string | null): Section[] {
             <li key={i} className="rounded-[12px] border border-line bg-sunken px-3.5 py-2.5">
               <div className="text-[13px] leading-snug text-ink-2">{e.description}</div>
               {e.test_name && <div className="mt-1 font-mono text-[11.5px] break-words text-muted">{e.test_name}</div>}
-              {e.output_excerpt && <div className="mt-1.5 font-mono text-[11.5px] break-words text-signal">{e.output_excerpt}</div>}
+              {e.output_excerpt && <div className="mt-1.5 font-mono text-[11.5px] break-words text-bad">{e.output_excerpt}</div>}
             </li>
           ))}
         </ol>

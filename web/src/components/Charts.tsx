@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 
 const OK = "var(--color-ok)";
-const BAD = "var(--color-signal)";
+const BAD = "var(--color-bad)";
 const TRACK = "var(--color-line)";
 
 /** A plain progress ring from 0 to 1. */

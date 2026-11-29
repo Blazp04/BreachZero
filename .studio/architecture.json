@@ -1,0 +1,1934 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "backend",
+      "name": "BreachZero API + engine",
+      "kind": "app",
+      "description": "Does the security work: attacks contracts in a sandbox, proves and fixes bugs, watches live contracts, runs community audits.",
+      "stack": [
+        "Python 3.11+",
+        "FastAPI",
+        "Typer",
+        "Anthropic SDK",
+        "web3.py"
+      ],
+      "details": "One package, breachzero, behind the CLI and the HTTP API; also serves the built web app. serve binds 127.0.0.1:8787 by default, the Docker image 0.0.0.0:8787. Operator routes are open unless BREACHZERO_REQUIRE_AUTH=true; marketplace routes always check the wallet session.",
+      "files": [
+        "src/breachzero/",
+        "pyproject.toml",
+        "Dockerfile",
+        "config/",
+        "examples/",
+        "tests/",
+        "vendor/",
+        "contracts/",
+        "zk/",
+        "scripts/",
+        "docs/"
+      ],
+      "children": [
+        {
+          "id": "backend.cli",
+          "name": "Command line",
+          "kind": "module",
+          "description": "Runs audits and monitoring from a terminal, and is the only place an emergency action can actually be sent.",
+          "stack": [
+            "Typer"
+          ],
+          "details": "Commands tools, audit, monitor, respond, serve. CLI runs write only run folders; --webhook and --llm-triage exist only here; no scripted mode.",
+          "files": [
+            "src/breachzero/cli.py"
+          ]
+        },
+        {
+          "id": "backend.server",
+          "name": "HTTP server",
+          "kind": "module",
+          "description": "Everything the web app talks to: starts audits and monitoring sessions and streams their progress live.",
+          "stack": [
+            "FastAPI",
+            "uvicorn"
+          ],
+          "details": "Routes under /api, progress over server-sent events, and the built web app from web/dist on every other path.",
+          "files": [
+            "src/breachzero/server/"
+          ],
+          "children": [
+            {
+              "id": "backend.server.routes",
+              "name": "Routes",
+              "kind": "service",
+              "description": "Answers each web app request: audits with their files and reports, monitoring sessions, response plans, setup status.",
+              "details": "/api/health, /api/system, /api/samples, /api/runs*, /api/monitor/*; unknown paths fall back to the single-page app.",
+              "files": [
+                "src/breachzero/server/app.py"
+              ]
+            },
+            {
+              "id": "backend.server.audits",
+              "name": "Audit manager",
+              "kind": "process",
+              "description": "Runs each audit started from the web app in the background and records its progress, results and report.",
+              "details": "One worker thread per run; records go to the database, evidence to runs/<id>/. Runs found on disk are imported at start.",
+              "files": [
+                "src/breachzero/server/audits.py"
+              ]
+            },
+            {
+              "id": "backend.server.monitors",
+              "name": "Monitor manager",
+              "kind": "process",
+              "description": "Runs monitoring from the web app: a practice attack on a test chain, or a read-only watch of a real contract.",
+              "details": "One worker thread per session; events and alerts go to the database with JSONL copies. Responses are only planned here, never sent.",
+              "files": [
+                "src/breachzero/server/monitors.py"
+              ]
+            },
+            {
+              "id": "backend.server.core",
+              "name": "Run log",
+              "kind": "module",
+              "description": "Collects one run's progress messages in order and saves them, so the web app can catch up and then follow live.",
+              "details": "EventLog: append-only, written by the worker thread and read by HTTP streams; each event also lands in runs/<id>/events.jsonl and the database.",
+              "files": [
+                "src/breachzero/server/core.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.pipeline",
+          "name": "Audit loop",
+          "kind": "process",
+          "description": "Runs an audit round by round: find bugs, prove each with a test, fix, re-test, until the pass criteria hold or rounds run out.",
+          "details": "AuditPipeline, per round: snapshot versions/v<N> → forge build → deploy to a fresh sandbox chain → tests, Slither, Mythril, fuzzers → audit agent → verify findings → remediation agent. Max 3 rounds; criteria in config/acceptance.yaml; the CLI exits 2 when not accepted.",
+          "files": [
+            "src/breachzero/pipeline.py",
+            "config/acceptance.yaml"
+          ]
+        },
+        {
+          "id": "backend.agents",
+          "name": "Agents",
+          "kind": "module",
+          "description": "The AI that attacks the contract and the AI that fixes it: their instructions, what they may do, and the loop that runs them.",
+          "stack": [
+            "Anthropic SDK"
+          ],
+          "details": "Own agent loop on the Claude Messages API (default claude-opus-5-5, effort high, 45 audit and 30 fix turns). A scripted playbook, CommunityVault only, can stand in for the model; the New audit form picks it when no key is set.",
+          "files": [
+            "src/breachzero/agents/"
+          ],
+          "children": [
+            {
+              "id": "backend.agents.llm",
+              "name": "Agent loop",
+              "kind": "module",
+              "description": "Runs the back-and-forth with the AI: carries out each action it asks for, rejects malformed ones, caps the turns, logs it all.",
+              "details": "Streams turns, validates tool inputs against Pydantic schemas, never runs tools from a turn cut off by max_tokens or a refusal, warns before the turn budget ends, writes JSONL transcripts.",
+              "files": [
+                "src/breachzero/agents/llm.py"
+              ]
+            },
+            {
+              "id": "backend.agents.toolbox",
+              "name": "Toolbox",
+              "kind": "module",
+              "description": "Every action the AI agents can take and its limits; the fixer can't touch tests, so a fix can't be faked by weakening them.",
+              "details": "A finding with a test is re-run by the engine and only then confirmed; without one it stays suspected. The auditor writes only test/security and test/fuzz, the fixer only src/; agent Solidity passes check_agent_solidity.",
+              "files": [
+                "src/breachzero/agents/toolbox.py"
+              ]
+            },
+            {
+              "id": "backend.agents.prompts",
+              "name": "Prompts",
+              "kind": "module",
+              "description": "The written instructions that tell the audit agent how to hunt for bugs and the fix agent how to repair them.",
+              "details": "AUDITOR_SYSTEM and REMEDIATOR_SYSTEM, plus task templates for the first audit, the re-audit of a fixed version, and the fix.",
+              "files": [
+                "src/breachzero/agents/prompts.py"
+              ]
+            },
+            {
+              "id": "backend.agents.scripted",
+              "name": "Scripted playbooks",
+              "kind": "module",
+              "description": "A pre-written attack and fix for the sample vault that stands in for the AI, so the full demo runs without an API key.",
+              "details": "ScriptedClient replays examples/playbooks/community_vault; only CommunityVault.sol has one. Builds, deploys, tools and finding checks still run for real; runs are labelled 'scripted playbook'.",
+              "files": [
+                "src/breachzero/agents/scripted.py",
+                "examples/playbooks/"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.sandbox",
+          "name": "Sandbox",
+          "kind": "module",
+          "description": "The isolated place each audit runs in: a private copy of the project and a throwaway test blockchain.",
+          "stack": [
+            "Foundry",
+            "Anvil"
+          ],
+          "details": "Per-run workspace under runs/<id>/ and a fresh Anvil node on 127.0.0.1, chain id 31337.",
+          "files": [
+            "src/breachzero/sandbox/"
+          ],
+          "children": [
+            {
+              "id": "backend.sandbox.workspace",
+              "name": "Workspace",
+              "kind": "module",
+              "description": "Gives each audit its own copy of the contract and tests, and keeps a snapshot of the code after every fix.",
+              "details": "runs/<id>/workspace (src, test/functional, test/security, test/fuzz, lib), versions/v<N>, transcripts; foundry.toml disables FFI and RPC.",
+              "files": [
+                "src/breachzero/sandbox/workspace.py"
+              ]
+            },
+            {
+              "id": "backend.sandbox.chain",
+              "name": "Test chain",
+              "kind": "module",
+              "description": "Starts and stops the private test chain for every audit round and drill, and refuses to send anything elsewhere.",
+              "details": "SandboxChain: Anvil on a free loopback port, chain id 31337; deploy and cast helpers check the RPC is the sandbox.",
+              "files": [
+                "src/breachzero/sandbox/chain.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.tools",
+          "name": "Tool runners",
+          "kind": "module",
+          "description": "Runs each outside security program and turns its output into findings and test results the audit can act on.",
+          "details": "Subprocess wrappers with timeouts; every tool runs with credentials stripped from its environment.",
+          "files": [
+            "src/breachzero/tools/"
+          ],
+          "children": [
+            {
+              "id": "backend.tools.base",
+              "name": "Process runner",
+              "kind": "module",
+              "description": "Starts any external tool safely: with a time limit and without access to the operator's keys.",
+              "details": "run() returns a ToolRun with stdout and stderr; sandbox_env strips credentials; which() checks what is installed.",
+              "files": [
+                "src/breachzero/tools/base.py"
+              ]
+            },
+            {
+              "id": "backend.tools.foundry",
+              "name": "Foundry",
+              "kind": "module",
+              "description": "Compiles the contract and runs its tests, reporting which pass and which fail.",
+              "stack": [
+                "Foundry"
+              ],
+              "details": "forge build and forge test with JSON output parsed into per-test outcomes.",
+              "files": [
+                "src/breachzero/tools/foundry.py"
+              ]
+            },
+            {
+              "id": "backend.tools.slither",
+              "name": "Slither",
+              "kind": "module",
+              "description": "Checks the source for well-known bug patterns, giving the AI a list of suspects it must confirm or dismiss.",
+              "stack": [
+                "Slither"
+              ],
+              "details": "Static analysis with normalized, de-duplicated findings; runs in every round's baseline and when the agent calls run_slither.",
+              "files": [
+                "src/breachzero/tools/slither.py"
+              ]
+            },
+            {
+              "id": "backend.tools.mythril",
+              "name": "Mythril",
+              "kind": "module",
+              "description": "Explores the paths through the compiled contract to find inputs that break it, cases plain tests easily miss.",
+              "stack": [
+                "Mythril"
+              ],
+              "details": "Symbolic execution over Foundry's creation bytecode, which avoids import remapping problems.",
+              "files": [
+                "src/breachzero/tools/mythril.py"
+              ]
+            },
+            {
+              "id": "backend.tools.fuzzers",
+              "name": "Fuzzers",
+              "kind": "module",
+              "description": "Throws large numbers of random transactions at the contract to break the rules it must always keep.",
+              "stack": [
+                "Echidna",
+                "Medusa"
+              ],
+              "details": "Property harnesses in test/fuzz/ with echidna_-prefixed boolean properties; assertion failures count too.",
+              "files": [
+                "src/breachzero/tools/fuzzers.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.policy",
+          "name": "Safety rules",
+          "kind": "module",
+          "description": "Hard limits that keep audits off real chains: AI-written code is screened, and live actions need a written permit and a person.",
+          "details": "assert_sandbox_rpc (loopback, chain 31337); check_agent_solidity rejects FFI, env, rpc and file cheatcodes; live actions need an authorization file and typed confirmation.",
+          "files": [
+            "src/breachzero/policy.py",
+            "config/authorization.example.yaml"
+          ]
+        },
+        {
+          "id": "backend.models",
+          "name": "Shared records",
+          "kind": "model",
+          "description": "What a finding, an audit report, an alert and a tool run contain, so every part of the engine records them the same way.",
+          "stack": [
+            "Pydantic"
+          ],
+          "details": "Finding, Evidence, AuditReport, IterationRecord, Alert, ToolRun, plus severity and status enums.",
+          "files": [
+            "src/breachzero/models.py"
+          ]
+        },
+        {
+          "id": "backend.events",
+          "name": "Progress reporting",
+          "kind": "module",
+          "description": "Lets any step announce what it is doing; ignored on the command line, collected per run by the server.",
+          "details": "emit() is a no-op without a listener; capture() installs a per-run sink in a ContextVar so concurrent runs stay apart; traced() wraps each tool call with started/finished events.",
+          "files": [
+            "src/breachzero/events.py"
+          ]
+        },
+        {
+          "id": "backend.report",
+          "name": "Reports",
+          "kind": "module",
+          "description": "Turns a finished audit into the report you read or download: what was found, proven and fixed.",
+          "stack": [
+            "Jinja2"
+          ],
+          "details": "Writes report.json, report.md and a self-contained report.html with embedded fonts. Verdicts say 'criteria met', never 'secure', and list limitations.",
+          "files": [
+            "src/breachzero/report.py",
+            "src/breachzero/report_assets/"
+          ]
+        },
+        {
+          "id": "backend.store",
+          "name": "Store",
+          "kind": "module",
+          "description": "The one piece of code that reads and writes the database, so the app works the same on a laptop file or a database server.",
+          "details": "Same SQL on PostgreSQL (DATABASE_URL) or SQLite; marks runs left 'running' by a dead process as failed; imports run folders missing from the database.",
+          "files": [
+            "src/breachzero/store.py"
+          ]
+        },
+        {
+          "id": "backend.monitor",
+          "name": "On-chain monitor",
+          "kind": "module",
+          "description": "Watches contracts after they go live and raises alerts on suspicious transactions; it never changes anything on its own.",
+          "stack": [
+            "web3.py"
+          ],
+          "details": "Read-only watcher, detectors, alert sinks, optional AI triage, a sandbox drill, and a responder gated by the safety rules.",
+          "files": [
+            "src/breachzero/monitor/"
+          ],
+          "children": [
+            {
+              "id": "backend.monitor.watcher",
+              "name": "Watcher",
+              "kind": "process",
+              "description": "Reads each new block, collects the transactions that touch watched contracts and hands them to the detectors.",
+              "details": "Read-only: receipts, logs, call traces and state probes per transaction; example config in config/monitor.example.yaml.",
+              "files": [
+                "src/breachzero/monitor/watcher.py",
+                "config/monitor.example.yaml"
+              ]
+            },
+            {
+              "id": "backend.monitor.detectors",
+              "name": "Detectors",
+              "kind": "module",
+              "description": "The rules for what looks like an attack: admin-only calls, sudden fund outflows, ownership changes, flash loans and more.",
+              "details": "Each detector takes one enriched transaction and returns alerts with their evidence; correlate escalates repeat senders.",
+              "files": [
+                "src/breachzero/monitor/detectors.py"
+              ]
+            },
+            {
+              "id": "backend.monitor.alerts",
+              "name": "Alert delivery",
+              "kind": "module",
+              "description": "Delivers each alert where someone will see it: the terminal, a log file or a chat webhook.",
+              "details": "Console, JSONL file and an optional Slack-compatible webhook.",
+              "files": [
+                "src/breachzero/monitor/alerts.py"
+              ]
+            },
+            {
+              "id": "backend.monitor.triage",
+              "name": "AI triage",
+              "kind": "module",
+              "description": "When switched on, has the AI rate each alert and explain it, so people look at the real threats first.",
+              "details": "breachzero monitor --llm-triage only. Structured JSON (likely_malicious, confidence, assessment, actions) appended to the alert; a failure leaves a note instead of stopping the monitor.",
+              "files": [
+                "src/breachzero/monitor/triage.py"
+              ]
+            },
+            {
+              "id": "backend.monitor.drill",
+              "name": "Drill",
+              "kind": "process",
+              "description": "A practice run for monitoring: deploys a demo vault on a test chain and fakes normal and attack traffic to trigger alerts.",
+              "details": "CommunityVault on a fresh Anvil node (127.0.0.1, chain 31337); used by the web app and examples/monitor_demo.py.",
+              "files": [
+                "src/breachzero/monitor/drill.py",
+                "examples/monitor/"
+              ]
+            },
+            {
+              "id": "backend.monitor.responder",
+              "name": "Responder",
+              "kind": "module",
+              "description": "Sends an emergency action such as pausing a contract; on a real chain only with a written permit and a typed confirmation.",
+              "details": "CLI respond only; the web app just plans. Dry run unless --execute. On the sandbox it signs with the Anvil dev key; elsewhere it needs an unexpired authorization YAML, the phrase 'AUTHORIZE <action> <addr6>' and BREACHZERO_RESPONDER_KEY.",
+              "files": [
+                "src/breachzero/monitor/responder.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.llm",
+          "name": "AI provider layer",
+          "kind": "module",
+          "description": "Lets the finding agent use any AI vendor, or a scripted stand-in, without changing its code; tracks token use and cost.",
+          "stack": [
+            "Anthropic SDK",
+            "httpx"
+          ],
+          "details": "LLMSettings.from_env reads AI_PROVIDER (default openai-compatible), AI_BASE_URL, AI_API_KEY, AI_MODEL; build_provider picks the adapter. Structured results are always re-validated. Used by the marketplace's finding agent; the classic audit loop still uses agents/llm.py.",
+          "files": [
+            "src/breachzero/llm/",
+            "tests/test_llm.py"
+          ],
+          "children": [
+            {
+              "id": "backend.llm.base",
+              "name": "Provider interface",
+              "kind": "service",
+              "description": "Shared rules for every AI vendor: retries, never faking a missing capability, checking answers against the expected shape.",
+              "details": "LLMProvider and UsageLedger; adapters implement _complete and _stream only. Errors map onto errors.py classes whose retryable flag drives the retry loop.",
+              "files": [
+                "src/breachzero/llm/base.py",
+                "src/breachzero/llm/errors.py",
+                "src/breachzero/llm/types.py",
+                "src/breachzero/llm/pricing.py"
+              ]
+            },
+            {
+              "id": "backend.llm.adapters",
+              "name": "Vendor adapters",
+              "kind": "service",
+              "description": "Talk to one kind of AI endpoint each: Claude, any OpenAI-style service, or a scripted stand-in labelled as such.",
+              "stack": [
+                "Anthropic SDK",
+                "httpx"
+              ],
+              "details": "anthropic_adapter.py never sends temperature and uses output_config.format; openai_compat.py is plain HTTP (vendor quirks via AI_EXTRA_HEADERS/AI_EXTRA_BODY); scripted.py answers from a playbook. register_adapter adds more.",
+              "files": [
+                "src/breachzero/llm/anthropic_adapter.py",
+                "src/breachzero/llm/openai_compat.py",
+                "src/breachzero/llm/scripted.py",
+                "src/breachzero/llm/factory.py",
+                "src/breachzero/llm/config.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.aiagent",
+          "name": "Finding agent",
+          "kind": "module",
+          "description": "Turns a reported bug into a checked case: what the AI may see, a scenario to prove it, and a fix tested in a private copy.",
+          "details": "FindingAgent in workflow.py, started by marketplace jobs. Every model hand-off is a pydantic schema in models.py; a value that does not validate sends the finding to human review.",
+          "files": [
+            "src/breachzero/aiagent/"
+          ],
+          "children": [
+            {
+              "id": "backend.aiagent.workflow",
+              "name": "Finding workflow",
+              "kind": "process",
+              "description": "Walks one finding through fixed steps, from understanding the code to proof, fix and report; the AI never picks the next step.",
+              "details": "FindingAgent: ten stages in a fixed order; every status comes from something it ran (encoder, validator, bzprove, forge). loop.py runs a stage: tool calls up to 10 turns, or a structured-output fallback; prompts.py has one brief per stage.",
+              "files": [
+                "src/breachzero/aiagent/workflow.py",
+                "src/breachzero/aiagent/loop.py",
+                "src/breachzero/aiagent/prompts.py"
+              ]
+            },
+            {
+              "id": "backend.aiagent.tools",
+              "name": "Agent tools",
+              "kind": "module",
+              "description": "The only actions the AI can take, each checked for who may call it and what it may see, with every call kept on record.",
+              "details": "ToolRegistry.call: authorize (caller, stage, data policy), validate input, run, validate output, record names and outcomes, not payloads.",
+              "files": [
+                "src/breachzero/aiagent/tools.py"
+              ]
+            },
+            {
+              "id": "backend.aiagent.report",
+              "name": "Finding package",
+              "kind": "module",
+              "description": "The write-up handed to the project for one finding; its tier and proof status are copied, only the summary is AI-written.",
+              "details": "The summary's wording about verification is checked against the status before it is kept.",
+              "files": [
+                "src/breachzero/aiagent/report.py"
+              ]
+            },
+            {
+              "id": "backend.aiagent.scripted",
+              "name": "Offline playbook",
+              "kind": "module",
+              "description": "Stands in for the AI on the demo vault so the whole flow runs without credentials; unknown findings go to human review.",
+              "details": "Selected with AI_PROVIDER=scripted and driven by the test suite. Only the model's decisions are canned: tool calls, bzprove and forge run for real.",
+              "files": [
+                "src/breachzero/aiagent/scripted.py"
+              ]
+            },
+            {
+              "id": "backend.aiagent.policy",
+              "name": "AI data policy",
+              "kind": "module",
+              "description": "Decides what a hosted AI may read about a finding: by default its title, kind and affected functions, not source or exploit.",
+              "details": "Source needs AI_SEND_SOURCE_CONTEXT=true plus the controller's 'source' consent; exploit details need AI_SEND_EXPLOIT_CONTEXT=true plus 'exploit' consent. A loopback or scripted provider is exempt.",
+              "files": [
+                "src/breachzero/aiagent/policy.py"
+              ]
+            },
+            {
+              "id": "backend.aiagent.sources",
+              "name": "Code snapshots",
+              "kind": "module",
+              "description": "A read-only copy of the audited code and private working copies to patch and test, so the real repository is never touched.",
+              "stack": [
+                "Foundry"
+              ],
+              "details": "RepoSnapshot and WorkingCopy; built with the audited compiler settings so bytecode matches the pact's targetCodeHash. Agent Solidity goes through policy.check_agent_solidity.",
+              "files": [
+                "src/breachzero/aiagent/sources.py"
+              ]
+            },
+            {
+              "id": "backend.aiagent.remediation",
+              "name": "Fix checker",
+              "kind": "process",
+              "description": "Calls a fix locally tested only once it compiles, keeps tests green and stops the proving scenario from breaking the rule.",
+              "details": "Builds 'original' and 'fixed' copies; the regression test must fail on original and pass on fixed, invariants must hold, and bzprove re-runs the scenario on the fixed build. Nothing is deployed.",
+              "files": [
+                "src/breachzero/aiagent/remediation.py",
+                "src/breachzero/aiagent/models.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.marketplace",
+          "name": "Community audits",
+          "kind": "module",
+          "description": "Backend for community-funded audits: agreeing the scope, proving bugs without revealing them, and paying from an escrow.",
+          "stack": [
+            "web3.py",
+            "cryptography"
+          ],
+          "details": "Mounted into the main app under /api/auth and /api/market; CLI group 'breachzero market' (vault-key, status, dev-chain). Money lives only in the escrow contract; this code never does accounting.",
+          "files": [
+            "src/breachzero/marketplace/"
+          ],
+          "children": [
+            {
+              "id": "backend.marketplace.api",
+              "name": "Marketplace routes",
+              "kind": "service",
+              "description": "Answers the funding, controller and findings screens: requests, donations, scope pact, private findings, disclosure and jobs.",
+              "details": "mount() adds /api/auth/* and /api/market/* to the FastAPI app. /api/market/dev/time-travel works only on the local dev chain. Job progress via /api/market/jobs/{id}/events and /stream (SSE).",
+              "files": [
+                "src/breachzero/marketplace/api.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.service",
+              "name": "Marketplace core",
+              "kind": "service",
+              "description": "Runs a community audit end to end, from funded request to findings, disclosure and payout; public answers never open private data.",
+              "details": "Marketplace class. BREACHZERO_AUTO_START (default true) starts the audit once funded, verified and pact registered; BREACHZERO_MARKET_PIPELINE tools (default) | ai | none feeds the classic audit loop's findings to the agent.",
+              "files": [
+                "src/breachzero/marketplace/service.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.auth",
+              "name": "Wallet sign-in",
+              "kind": "service",
+              "description": "Signs people in with their crypto wallet instead of a password, and works out each address's roles on the server.",
+              "stack": [
+                "SIWE"
+              ],
+              "details": "Sign-In with Ethereum; session in the HttpOnly bz_session cookie, 7 days (BREACHZERO_SESSION_TTL). BREACHZERO_SIWE_DOMAINS is required off loopback. Roles in permissions.py: operator, arbiter, requester, controller, from the escrow or env lists.",
+              "files": [
+                "src/breachzero/marketplace/auth.py",
+                "src/breachzero/marketplace/permissions.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.controller",
+              "name": "Controller check",
+              "kind": "module",
+              "description": "Confirms who really controls the audited project before they may see the private report.",
+              "details": "Needs a .breachzero.json on the repository's default branch plus the same address's signature, or an operator attestation. Sourcify is supporting evidence only. Then the operator sends setController on-chain.",
+              "files": [
+                "src/breachzero/marketplace/controller.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.disclosure",
+              "name": "Phased disclosure",
+              "kind": "module",
+              "description": "Decides what the public may see at each phase, so nobody can tell from a page whether an unpatched contract has bugs.",
+              "details": "Phases FUNDING to SETTLED (or FAILED); until DISCLOSED the public view has the same shape whatever was found.",
+              "files": [
+                "src/breachzero/marketplace/disclosure.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.reports",
+              "name": "Two-part reports",
+              "kind": "module",
+              "description": "Splits a report into a summary that may go public and a technical part for the project; only a fingerprint goes on-chain.",
+              "details": "reportCommitment = keccak256(summaryHash, technicalHash, salt); both parts encrypted at rest.",
+              "files": [
+                "src/breachzero/marketplace/reports.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.attest",
+              "name": "Finding attestations",
+              "kind": "module",
+              "description": "Publishes unprovable findings as signed statements labelled attested; when switched on, also lists disclosed ones publicly.",
+              "details": "LocalAttestations (default) stores them in the database; EasAttestations only when BREACHZERO_EAS_ENABLED=true and the EAS chain, RPC, schema and signer are set.",
+              "files": [
+                "src/breachzero/marketplace/attest.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.jobs",
+              "name": "Background jobs",
+              "kind": "process",
+              "description": "Runs long work such as audits, agent runs and proving in the background, keeping its state and progress across restarts.",
+              "details": "JobManager: one thread per job; a job is a database row before and after it runs, progress goes to the shared events table (stream = job id). A duplicate key returns the running job.",
+              "files": [
+                "src/breachzero/marketplace/jobs.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.pact",
+              "name": "Scope pact",
+              "kind": "module",
+              "description": "Fixes before the audit starts what is in scope and which rules count, with the reward tier of each, approved by the project.",
+              "details": "Invariants are the project's inv_* view functions in its setup contract; tiers are the controller's numbers. Approved by an EIP-712 signature and the on-chain registerPact. The AI cannot add or change either.",
+              "files": [
+                "src/breachzero/marketplace/pact.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.scenario",
+              "name": "Proof scenarios",
+              "kind": "module",
+              "description": "Turns a plan like \"deposit, then claim the rebate\" into exact transactions and checks them against the pact before any run.",
+              "details": "build ABI-encodes only functions in the registered ABI, so no raw calldata; validate checks the request against the pact. Scenarios run only inside bzprove, never on a chain.",
+              "files": [
+                "src/breachzero/marketplace/scenario.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.zkprove",
+              "name": "Prover gateway",
+              "kind": "service",
+              "description": "The only way the backend asks for a proof, and it never takes the prover's word: every public value is recomputed and compared.",
+              "details": "ZkService runs zk/target/release/bzprove (BZPROVE_BIN) with fixed args, no shell, stripped env and timeouts; verify is a separate process. prooftypes.py re-derives hashes as a second implementation of ProofTypes.sol.",
+              "files": [
+                "src/breachzero/marketplace/zkprove.py",
+                "src/breachzero/marketplace/prooftypes.py",
+                "src/breachzero/marketplace/models.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.chain",
+              "name": "Escrow link",
+              "kind": "service",
+              "description": "Reads each audit request's money and phase from the escrow, sends the few operator transactions and indexes its event history.",
+              "stack": [
+                "web3.py"
+              ],
+              "details": "Addresses from contracts/deployments/<chainId>.json (BREACHZERO_DEPLOYMENT overrides), ABI from contracts/out. Signs with BREACHZERO_OPERATOR_KEY; on a loopback chain 31337 uses Anvil's unlocked operator account instead.",
+              "files": [
+                "src/breachzero/marketplace/chain.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.dev-chain",
+              "name": "Private dev chain",
+              "kind": "process",
+              "description": "Starts a throwaway test chain with the escrow deployed, so the app or the tests run without the shared local chain.",
+              "details": "LocalChain deploys the same contracts/out artifacts and writes a manifest (default runs/market/dev/31337.json) plus a fresh database beside it. Needs bzprove built for the verification key. Default port 8546.",
+              "run": {
+                "command": ".venv/bin/breachzero market dev-chain",
+                "port": 8546
+              },
+              "files": [
+                "src/breachzero/marketplace/devchain.py"
+              ]
+            },
+            {
+              "id": "backend.marketplace.records",
+              "name": "Private records",
+              "kind": "module",
+              "description": "Stores community-audit records with the sensitive part encrypted, so a public page can never leak an unpatched bug.",
+              "stack": [
+                "cryptography"
+              ],
+              "details": "market_* tables in the main database via Store; doc is shown, secret is Fernet-encrypted. Key from BREACHZERO_VAULT_KEY; in development a .vault.key file is created, production (BREACHZERO_ENV=production) refuses to start without it.",
+              "files": [
+                "src/breachzero/marketplace/db.py",
+                "src/breachzero/marketplace/crypto.py"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.firewall",
+          "name": "Firewall groundwork",
+          "kind": "module",
+          "description": "Groundwork for the planned contract firewall: names why a guard blocked a call and picks each service's signing key. Not used yet.",
+          "stack": [
+            "web3.py",
+            "eth-account"
+          ],
+          "details": "abi.py reads contracts/out; decode_error names the guard's custom errors; keys.py signs with Anvil dev-mnemonic roles on the loopback sandbox, else BREACHZERO_FIREWALL_ATTESTER_KEY, _VERDICT_KEY or _GUARDIAN_KEY. Nothing imports it; the services its docstring lists don't exist.",
+          "files": [
+            "src/breachzero/firewall/"
+          ]
+        },
+        {
+          "id": "backend.contracts",
+          "name": "Audit escrow contracts",
+          "kind": "module",
+          "description": "Holds community donations for an audit and pays the auditor and each proven bug by its agreed tier, refunding if it fails.",
+          "stack": [
+            "Solidity 0.8",
+            "Foundry",
+            "SP1 verifier"
+          ],
+          "details": "AuditEscrow lifecycle Open → Funded → Auditing → Delivered → Acknowledged → Disclosed → Settled, or Failed. Proofs go to LocalMockVerifier or vendored SP1 Groth16 v6.1.0. Compiler settings are part of the proof statement (bytecode_hash none).",
+          "files": [
+            "contracts/src/",
+            "contracts/script/",
+            "contracts/test/",
+            "contracts/foundry.toml",
+            "contracts/deployments/",
+            "docs/audit-escrow.md",
+            "docs/smart-contracts.md"
+          ],
+          "children": [
+            {
+              "id": "backend.contracts.escrow",
+              "name": "Audit escrow",
+              "kind": "component",
+              "description": "One audit request from fundraising to payout: base fee on acknowledgement, a fixed share per proven bug, refunds on failure.",
+              "details": "AuditEscrow.sol with FindingsTree and ProofTypes libraries; MockUSDC is the local payment token. Tested by AuditEscrow.*.t.sol (lifecycle, fuzz, invariant, reentrancy).",
+              "files": [
+                "contracts/src/AuditEscrow.sol",
+                "contracts/src/libraries/",
+                "contracts/src/MockUSDC.sol"
+              ]
+            },
+            {
+              "id": "backend.contracts.demo",
+              "name": "Demo vault",
+              "kind": "component",
+              "description": "A deliberately flawed sample vault and its setup, the target the local demo audits and proves bugs against.",
+              "files": [
+                "contracts/src/demo/",
+                "contracts/script/SeedDemo.s.sol",
+                "contracts/script/DemoConfig.sol"
+              ]
+            },
+            {
+              "id": "backend.contracts.deploy",
+              "name": "Deploy script",
+              "kind": "process",
+              "description": "Puts the escrows, verifiers and demo on the local chain and records where they landed for the backend to find.",
+              "details": "Deploy.s.sol needs BZ_PROGRAM_VKEY (from bzprove vkey) and writes contracts/deployments/31337.json.",
+              "files": [
+                "contracts/script/Deploy.s.sol",
+                "contracts/deployments/31337.json"
+              ]
+            },
+            {
+              "id": "backend.contracts.firewall",
+              "name": "Contract firewall interface",
+              "kind": "component",
+              "description": "Planned guard a protected contract runs on itself: exit caps, signed approvals, holds and pauses that block but never move funds.",
+              "details": "Only the IBreachZeroGuard interface exists; nothing implements or calls it yet. Roles: attester (EIP-712 attestations), verdictSigner (approve/cancel holds), guardian (scoped pause with cooldown); config changes go through a timelock.",
+              "files": [
+                "contracts/src/firewall/"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.zk",
+          "name": "ZK prover",
+          "kind": "module",
+          "description": "Proves that a bug breaks an agreed rule without revealing how, so a finding can be paid before it is disclosed.",
+          "stack": [
+            "Rust",
+            "SP1 6",
+            "revm"
+          ],
+          "details": "Cargo workspace: lib (statement, hashing, executor), program (SP1 guest), script (bzprove CLI). Mock proofs work end to end; no real Groth16 proof has been generated yet (docs/README.md). Build: cargo build --release -p bzprove.",
+          "files": [
+            "zk/Cargo.toml",
+            "zk/lib/",
+            "zk/program/",
+            "zk/script/",
+            "zk/fixtures/",
+            "docs/zk-architecture.md",
+            "docs/zk-proof-generation.md",
+            "docs/proof-public-values.md"
+          ],
+          "children": [
+            {
+              "id": "backend.zk.guest",
+              "name": "Proof program",
+              "kind": "component",
+              "description": "Replays a bug scenario in an isolated chain and reveals only the result: the rule held at the start and broke at the end.",
+              "details": "program/src/main.rs calls bz_zk_lib::prove_statement_bytes and panics if the statement fails, so no proof can exist. Only PublicValues are committed.",
+              "files": [
+                "zk/program/src/main.rs",
+                "zk/lib/src/"
+              ]
+            },
+            {
+              "id": "backend.zk.bzprove",
+              "name": "bzprove CLI",
+              "kind": "process",
+              "description": "Runs, proves and verifies bug scenarios on request from the backend and scripts, always answering with one result document.",
+              "details": "Commands execute, prove (mode mock or groth16, never substituted), verify, vkey, pact, findings-tree, demo-request, env. One JSON doc on stdout; exit 0 ok, 1 rejected, 2 bad input, 3 environment.",
+              "files": [
+                "zk/script/src/"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "backend.local-chain",
+          "name": "Local chain scripts",
+          "kind": "process",
+          "description": "Starts a private test chain, deploys the escrow and runs the community-audit demo from funding to payouts in one go.",
+          "stack": [
+            "Anvil",
+            "Foundry"
+          ],
+          "details": "env.sh fixes chain 31337 and BZ_RPC_URL (default http://127.0.0.1:8545); every script refuses a non-local chain. chain.sh start|stop|reset|save; demo.sh --mode mock|groth16.",
+          "run": {
+            "command": "scripts/local/run-all.sh"
+          },
+          "files": [
+            "scripts/local/",
+            "docs/local-blockchain.md",
+            "docs/development-setup.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "name": "Web app",
+      "kind": "app",
+      "description": "Where people use BreachZero: run and follow audits, monitor contracts, and fund or control community audits with a wallet.",
+      "stack": [
+        "React 19",
+        "Vite 8",
+        "React Router 7",
+        "Tailwind CSS 4",
+        "wagmi + RainbowKit"
+      ],
+      "details": "Dev proxies /api to the backend (BREACHZERO_API, default :8787); production is web/dist served by the backend or nginx (web/Dockerfile). Wallet transactions go from the browser straight to the chain RPC given by /api/market/config.",
+      "files": [
+        "web/"
+      ],
+      "children": [
+        {
+          "id": "web.router",
+          "name": "App frame and navigation",
+          "kind": "component",
+          "description": "Decides which page each address shows and draws the sidebar that moves between them, with the toolchain status.",
+          "details": "BrowserRouter routes in App.tsx; Shell draws the sidebar and reads GET /api/system once for the tool count; Splash plays once per browser session.",
+          "files": [
+            "web/src/main.tsx",
+            "web/src/App.tsx",
+            "web/src/components/Shell.tsx"
+          ]
+        },
+        {
+          "id": "web.pages",
+          "name": "Pages",
+          "kind": "module",
+          "description": "What people see and do, one screen per task: audits, monitoring, community funding, the public registry and setup.",
+          "details": "One default-export component per route in src/pages/.",
+          "files": [
+            "web/src/pages/"
+          ],
+          "children": [
+            {
+              "id": "web.pages.overview",
+              "name": "Dashboard",
+              "kind": "component",
+              "description": "Home screen: how each audited contract stands, findings fixed, the most common kinds of bugs, and recent activity.",
+              "files": [
+                "web/src/pages/Overview.tsx",
+                "web/src/lib/overview.ts"
+              ]
+            },
+            {
+              "id": "web.pages.audits",
+              "name": "Audits",
+              "kind": "component",
+              "description": "Lists every audit with its status and results, to reopen any of them.",
+              "files": [
+                "web/src/pages/Audits.tsx",
+                "web/src/audits/"
+              ]
+            },
+            {
+              "id": "web.pages.new-audit",
+              "name": "New audit",
+              "kind": "component",
+              "description": "Where you add a contract and its tests and choose who does the work: the AI, a scripted demo, or the tools alone.",
+              "files": [
+                "web/src/pages/NewAudit.tsx"
+              ]
+            },
+            {
+              "id": "web.pages.run",
+              "name": "Audit run",
+              "kind": "component",
+              "description": "Follows one audit live or replays it: each step, the findings with their proof, the verdict and the report.",
+              "files": [
+                "web/src/pages/Run.tsx",
+                "web/src/run/",
+                "web/src/lib/run.ts"
+              ]
+            },
+            {
+              "id": "web.pages.monitor",
+              "name": "Monitoring",
+              "kind": "component",
+              "description": "Start a practice drill or watch a real contract, then see alerts and the suggested response as they come in.",
+              "files": [
+                "web/src/pages/Monitor.tsx",
+                "web/src/monitor/"
+              ]
+            },
+            {
+              "id": "web.pages.fund",
+              "name": "Fund",
+              "kind": "component",
+              "description": "Lists community funding requests, each a public audit people can donate to, and opens a new one.",
+              "details": "Routes /fund and /fund/new (FundNew: what to audit, funding, proposed rewards). The list is market/RequestsTable.tsx: one strip per request with a block that fills as the goal is raised.",
+              "files": [
+                "web/src/pages/Fund.tsx",
+                "web/src/pages/FundNew.tsx",
+                "web/src/market/RequestsTable.tsx"
+              ]
+            },
+            {
+              "id": "web.pages.fund-request",
+              "name": "Funding request",
+              "kind": "component",
+              "description": "One community audit's public page: money raised, phase, donations and the actions the signed-in wallet may take.",
+              "details": "Route /fund/:id; market/RequestTabs.tsx draws the stage track and the overview, terms, donors and on-chain record tabs, market/donate.tsx (useDonate) checks the amount and sends approve then donate, market/RequestActions.tsx the other actions; all signed in the wallet.",
+              "files": [
+                "web/src/pages/FundRequest.tsx",
+                "web/src/market/"
+              ]
+            },
+            {
+              "id": "web.pages.controller",
+              "name": "Controller dashboard",
+              "kind": "component",
+              "description": "Private page for the project's verified controller: prove control, approve the scope, read findings and the report.",
+              "details": "Route /fund/:id/controller; sections in market/controller/ (Verification, Pact, Private, FindingDrawer).",
+              "files": [
+                "web/src/pages/Controller.tsx",
+                "web/src/market/controller/"
+              ]
+            },
+            {
+              "id": "web.pages.registry",
+              "name": "Public registry",
+              "kind": "component",
+              "description": "What has been disclosed about one contract, and nothing else.",
+              "details": "Route /registry/:target.",
+              "files": [
+                "web/src/pages/Registry.tsx"
+              ]
+            },
+            {
+              "id": "web.pages.settings",
+              "name": "Settings",
+              "kind": "component",
+              "description": "A read-only look at how this install is set up: AI connected or not, installed tools, pass criteria and safety rules.",
+              "files": [
+                "web/src/pages/Settings.tsx"
+              ]
+            },
+            {
+              "id": "web.pages.not-found",
+              "name": "Not found",
+              "kind": "component",
+              "description": "Shown for an address the app does not know.",
+              "details": "Three design variants, picked with ?v=a|b|c.",
+              "files": [
+                "web/src/pages/NotFound.tsx"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "web.ui",
+          "name": "UI kit",
+          "kind": "component",
+          "description": "The shared building blocks every screen is made of: buttons, cards, drawers, charts, the logo and the start-up animation.",
+          "stack": [
+            "Motion",
+            "lucide-react"
+          ],
+          "details": "ui.tsx (Button, Card, Drawer, Pill, SeverityTag, CodeBlock, DiffBlock…); Charts.tsx is hand-drawn SVG on theme colors.",
+          "files": [
+            "web/src/components/ui.tsx",
+            "web/src/components/Brand.tsx",
+            "web/src/components/Charts.tsx",
+            "web/src/components/Splash.tsx",
+            "web/src/components/Shield.tsx"
+          ]
+        },
+        {
+          "id": "web.lib",
+          "name": "Client lib",
+          "kind": "module",
+          "description": "How the web app gets its data from the backend, live progress included, and formats it for display.",
+          "files": [
+            "web/src/lib/"
+          ],
+          "children": [
+            {
+              "id": "web.lib.api",
+              "name": "API client",
+              "kind": "module",
+              "description": "Every request the web app sends to the backend, and the shape of each answer.",
+              "details": "fetch on relative /api paths and a polling useApi hook; types hand-written to match the backend.",
+              "files": [
+                "web/src/lib/api.ts"
+              ]
+            },
+            {
+              "id": "web.lib.feed",
+              "name": "Live feed",
+              "kind": "module",
+              "description": "Keeps an audit or monitoring screen current: loads what already happened, then follows new steps as they arrive.",
+              "details": "useEventFeed(base, initial, reduce) in useRunFeed.ts: GET <base>/events, then EventSource on <base>/stream?after=<seq>; reducers live in lib/run.ts and monitor/model.ts.",
+              "files": [
+                "web/src/lib/useRunFeed.ts"
+              ]
+            },
+            {
+              "id": "web.lib.market",
+              "name": "Marketplace client",
+              "kind": "module",
+              "description": "The shape of every community-audit answer from the backend, and token amounts formatted for display.",
+              "stack": [
+                "viem"
+              ],
+              "details": "Hand-written types for /api/market/* and /api/auth/*; amounts via viem formatUnits/parseUnits.",
+              "files": [
+                "web/src/lib/market.ts"
+              ]
+            },
+            {
+              "id": "web.lib.wallet",
+              "name": "Wallet connection",
+              "kind": "module",
+              "description": "Connects the visitor's wallet, signs them in and sends their escrow transactions; roles always come from the server.",
+              "stack": [
+                "wagmi",
+                "RainbowKit",
+                "viem"
+              ],
+              "details": "WalletRoot loads /api/market/config and /api/auth/me; walletRuntime.tsx configures wagmi for the configured chain and signs SIWE against /api/auth. Local dev accounts use a mock connector that forwards signing to the node: no keys in the browser.",
+              "files": [
+                "web/src/lib/wallet.tsx",
+                "web/src/lib/walletRuntime.tsx"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "web.theme",
+          "name": "Theme",
+          "kind": "module",
+          "description": "The app's colors, fonts and spacing, defined once so every screen looks the same.",
+          "details": "@theme variables (--color-*, --font-*, --radius-*) in src/index.css.",
+          "files": [
+            "web/src/index.css"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pitch",
+      "name": "Pitch",
+      "kind": "app",
+      "description": "Presents BreachZero to the hackathon jury: a slide deck and speech in Croatian, and a three-minute English film.",
+      "stack": [
+        "HTML",
+        "Remotion 4",
+        "React 19"
+      ],
+      "details": "Not tracked in git. The deck is static HTML; the film renders to out/breachzero-pitch.mp4.",
+      "files": [
+        "pitch/"
+      ],
+      "children": [
+        {
+          "id": "pitch.deck",
+          "name": "Slide deck",
+          "kind": "component",
+          "description": "The slides shown while pitching: problem, solution, demo recordings, market, business model and team.",
+          "details": "One HTML file, 17 slides on a 1920×1080 canvas, with local fonts and app recordings in media/.",
+          "files": [
+            "pitch/deck/"
+          ]
+        },
+        {
+          "id": "pitch.video",
+          "name": "Pitch film",
+          "kind": "module",
+          "description": "Builds the three-minute English pitch film from code: scenes, voice-over, music and recordings of the app.",
+          "stack": [
+            "Remotion 4",
+            "React 19"
+          ],
+          "details": "npm run render writes out/breachzero-pitch.mp4 with English captions.",
+          "files": [
+            "pitch/video/"
+          ],
+          "children": [
+            {
+              "id": "pitch.video.compositions",
+              "name": "Scenes",
+              "kind": "component",
+              "description": "The film's scenes and timeline: what appears on screen and when.",
+              "details": "BreachZeroPitch composition, scenes and splash; timing in src/script.json and src/music.json.",
+              "files": [
+                "pitch/video/src/"
+              ]
+            },
+            {
+              "id": "pitch.video.audio",
+              "name": "Audio pipeline",
+              "kind": "process",
+              "description": "Makes the film's soundtrack: requests the voice-over and music, lines them up on the beat and mixes them.",
+              "details": "tts.mjs voices the lines (ElevenLabs via OpenRouter), music.mjs generates the pieces (Lyria 3), beats.mjs measures the music's beat grid, layout.mjs places lines and sections on it, mix.mjs mixes the track; outputs are committed.",
+              "files": [
+                "pitch/video/scripts/"
+              ]
+            },
+            {
+              "id": "pitch.video.recorder",
+              "name": "App recorder",
+              "kind": "process",
+              "description": "Records clips of the real web app in use, for the film and the deck.",
+              "details": "Drives Chrome over the DevTools Protocol against APP_URL (default :8787) and saves to public/app/.",
+              "files": [
+                "pitch/video/rec/"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pitch.docs",
+          "name": "Pitch text + research",
+          "kind": "module",
+          "description": "What the presenter says and where every figure comes from: the Croatian speech and its research notes.",
+          "details": "PITCH_HR.md (about 430 words with slide cues) and research/0*.md.",
+          "files": [
+            "pitch/PITCH_HR.md",
+            "pitch/research/"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "name": "Database",
+      "kind": "database",
+      "description": "Remembers every audit, monitoring session and community audit, with progress and alerts, so they can be listed and reopened.",
+      "stack": [
+        "PostgreSQL",
+        "SQLite"
+      ],
+      "details": "PostgreSQL when DATABASE_URL is set (psycopg pool, BREACHZERO_DB_POOL), else SQLite at runs/breachzero.db (BREACHZERO_DB). Only the server writes it; CLI runs arrive via run-folder import. Marketplace rows live in market_docs with an encrypted secret column.",
+      "files": [
+        "src/breachzero/store.py",
+        "src/breachzero/marketplace/db.py"
+      ]
+    },
+    {
+      "id": "runs-dir",
+      "name": "Run folders",
+      "kind": "database",
+      "description": "The evidence of each audit on disk: every version of the contract, the tests, the AI transcripts and the reports.",
+      "details": "runs/<id>/ (workspace/, versions/v<N>/, transcripts/, report.*, meta.json, events.jsonl) and runs/monitor-*/ session folders; default home of breachzero.db. The server imports folders missing from the database. Git-ignored.",
+      "files": [
+        "src/breachzero/sandbox/workspace.py"
+      ]
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic API",
+      "kind": "external",
+      "description": "The AI behind BreachZero: Claude finds and fixes bugs during audits and, when switched on, rates monitoring alerts.",
+      "stack": [
+        "Claude"
+      ],
+      "details": "Messages API via the Anthropic SDK; ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN. Without it, audits run scripted or tools-only.",
+      "files": [
+        "src/breachzero/agents/llm.py",
+        "src/breachzero/monitor/triage.py"
+      ]
+    },
+    {
+      "id": "security-tools",
+      "name": "Security toolchain",
+      "kind": "external",
+      "description": "Well-known open-source programs that build, test and scan the contract, so results never rest on the AI alone.",
+      "stack": [
+        "Foundry",
+        "Slither",
+        "Mythril",
+        "Echidna",
+        "Medusa"
+      ],
+      "details": "Binaries on PATH (forge, anvil, cast, slither, myth, echidna, medusa); a missing one is reported as unavailable and Settings shows which are installed. vendor/ holds forge-std and OpenZeppelin.",
+      "files": [
+        "src/breachzero/tools/",
+        "vendor/"
+      ]
+    },
+    {
+      "id": "evm-rpc",
+      "name": "EVM RPC node",
+      "kind": "external",
+      "description": "Every blockchain the product talks to: the private test chain for attacks, or a real network the monitor reads.",
+      "stack": [
+        "Anvil",
+        "JSON-RPC"
+      ],
+      "details": "Sandbox: Anvil on 127.0.0.1, chain 31337. Watching: any http(s) RPC URL, always read-only; on real chains only the CLI responder sends transactions. Community-audit escrow: local Anvil on 127.0.0.1:8545 (scripts/local); other chains only via BREACHZERO_CHAINS.",
+      "files": [
+        "src/breachzero/sandbox/chain.py",
+        "src/breachzero/monitor/watcher.py",
+        "src/breachzero/marketplace/chain.py",
+        "scripts/local/chain.sh"
+      ]
+    },
+    {
+      "id": "webhook",
+      "name": "Alert webhook",
+      "kind": "external",
+      "description": "Where alerts get posted, such as a team chat, so someone hears about an attack right away.",
+      "details": "Optional, CLI --webhook <url> only; a Slack-compatible {text, alert} POST, failures logged and ignored.",
+      "files": [
+        "src/breachzero/monitor/alerts.py"
+      ]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "kind": "external",
+      "description": "The AI service the film's voice and music are generated with; called only while making the soundtrack, never at render.",
+      "stack": [
+        "ElevenLabs",
+        "Google Lyria 3"
+      ],
+      "details": "Only pitch/video/scripts (tts.mjs, music.mjs); OPENROUTER_API_KEY in pitch/video/.env. Generated audio is committed, so renders never call it.",
+      "files": [
+        "pitch/video/scripts/tts.mjs",
+        "pitch/video/scripts/music.mjs"
+      ]
+    },
+    {
+      "id": "llm-providers",
+      "name": "OpenAI-style AI services",
+      "kind": "external",
+      "description": "Any AI service the finding agent may be pointed at instead of Claude, such as OpenRouter, OpenAI, DeepSeek or a self-hosted model.",
+      "stack": [
+        "OpenAI chat completions"
+      ],
+      "details": "Chosen by AI_PROVIDER (default openai-compatible) with AI_BASE_URL, AI_API_KEY, AI_MODEL. A loopback endpoint counts as local, so the AI data policy's limits do not apply to it.",
+      "files": [
+        "src/breachzero/llm/openai_compat.py",
+        "src/breachzero/llm/config.py"
+      ]
+    },
+    {
+      "id": "code-hosts",
+      "name": "GitHub and GitLab",
+      "kind": "external",
+      "description": "When allowed, where the backend fetches an audited project's code and reads its proof-of-control file.",
+      "stack": [
+        "GitHub",
+        "GitLab"
+      ],
+      "details": "Both need BREACHZERO_ALLOW_GIT=true (default false): controller.py reads .breachzero.json from raw.githubusercontent.com; sources.py runs git fetch at a pinned commit.",
+      "files": [
+        "src/breachzero/marketplace/controller.py",
+        "src/breachzero/aiagent/sources.py"
+      ]
+    },
+    {
+      "id": "sourcify",
+      "name": "Sourcify",
+      "kind": "external",
+      "description": "Public registry of verified contract source, checked as supporting evidence that a deployed contract matches its repository.",
+      "stack": [
+        "Sourcify"
+      ],
+      "details": "GET sourcify.dev/server/v2/contract/{chain}/{address}; on only with BREACHZERO_SOURCIFY=true (default false). Never sufficient on its own.",
+      "files": [
+        "src/breachzero/marketplace/controller.py"
+      ]
+    },
+    {
+      "id": "eas",
+      "name": "Ethereum Attestation Service",
+      "kind": "external",
+      "description": "When switched on, publishes disclosed findings as public attestations so others can find them; the escrow stays the record.",
+      "stack": [
+        "EAS"
+      ],
+      "details": "Only when BREACHZERO_EAS_ENABLED=true with chain, RPC, schema UID and signer set; otherwise attestations stay in the local database.",
+      "files": [
+        "src/breachzero/marketplace/attest.py"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "web.lib.market",
+      "to": "backend.marketplace.api",
+      "label": "REST /api/market"
+    },
+    {
+      "from": "web.lib.wallet",
+      "to": "backend.marketplace.auth",
+      "label": "SIWE /api/auth"
+    },
+    {
+      "from": "web.lib.wallet",
+      "to": "evm-rpc",
+      "label": "escrow transactions"
+    },
+    {
+      "from": "web.lib.wallet",
+      "to": "backend.contracts.escrow",
+      "label": "create, donate, register pact"
+    },
+    {
+      "from": "backend.server.routes",
+      "to": "backend.marketplace.api",
+      "label": "mounts"
+    },
+    {
+      "from": "backend.marketplace.api",
+      "to": "backend.marketplace.service",
+      "label": "calls"
+    },
+    {
+      "from": "backend.marketplace.api",
+      "to": "backend.marketplace.auth",
+      "label": "session + roles"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.jobs",
+      "label": "submits jobs"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.aiagent.workflow",
+      "label": "FindingAgent"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.pipeline",
+      "label": "MARKET_PIPELINE tools|ai"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.chain",
+      "label": "escrow state"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.controller",
+      "label": "verifies controller"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.pact",
+      "label": "prepares pact"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.disclosure",
+      "label": "public views"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.reports",
+      "label": "report commitment"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.attest",
+      "label": "attests findings"
+    },
+    {
+      "from": "backend.marketplace.service",
+      "to": "backend.marketplace.records",
+      "label": "reads and writes"
+    },
+    {
+      "from": "backend.marketplace.jobs",
+      "to": "backend.server.core",
+      "label": "events table"
+    },
+    {
+      "from": "backend.marketplace.controller",
+      "to": "code-hosts",
+      "label": ".breachzero.json"
+    },
+    {
+      "from": "backend.marketplace.controller",
+      "to": "sourcify",
+      "label": "verified source"
+    },
+    {
+      "from": "backend.marketplace.attest",
+      "to": "eas",
+      "label": "EAS.attest"
+    },
+    {
+      "from": "backend.marketplace.dev-chain",
+      "to": "backend.contracts.escrow",
+      "label": "deploys contracts/out"
+    },
+    {
+      "from": "backend.aiagent.workflow",
+      "to": "backend.aiagent.tools",
+      "label": "stage tools"
+    },
+    {
+      "from": "backend.aiagent.workflow",
+      "to": "backend.llm",
+      "label": "LLMProvider"
+    },
+    {
+      "from": "backend.aiagent.workflow",
+      "to": "backend.aiagent.remediation",
+      "label": "remediation stage"
+    },
+    {
+      "from": "backend.aiagent.workflow",
+      "to": "backend.aiagent.report",
+      "label": "finding package"
+    },
+    {
+      "from": "backend.aiagent.workflow",
+      "to": "backend.marketplace.zkprove",
+      "label": "execute + prove"
+    },
+    {
+      "from": "backend.aiagent.tools",
+      "to": "backend.aiagent.policy",
+      "label": "data policy"
+    },
+    {
+      "from": "backend.aiagent.sources",
+      "to": "code-hosts",
+      "label": "git fetch"
+    },
+    {
+      "from": "web.lib.api",
+      "to": "backend.server.routes",
+      "label": "REST /api (fetch)"
+    },
+    {
+      "from": "web.lib.feed",
+      "to": "backend.server.routes",
+      "label": "SSE /events + /stream"
+    },
+    {
+      "from": "backend.server.routes",
+      "to": "web",
+      "label": "serves web/dist"
+    },
+    {
+      "from": "pitch.video.recorder",
+      "to": "web",
+      "label": "records UI via CDP (:8787)"
+    },
+    {
+      "from": "pitch.video.audio",
+      "to": "openrouter",
+      "label": "TTS + music"
+    },
+    {
+      "from": "web.router",
+      "to": "web.pages",
+      "label": "renders routes"
+    },
+    {
+      "from": "web.pages",
+      "to": "web.lib",
+      "label": "uses"
+    },
+    {
+      "from": "web.pages",
+      "to": "web.ui",
+      "label": "uses"
+    },
+    {
+      "from": "web.router",
+      "to": "web.lib.api",
+      "label": "GET /api/system"
+    },
+    {
+      "from": "backend.cli",
+      "to": "backend.server.routes",
+      "label": "serve → create_app"
+    },
+    {
+      "from": "backend.cli",
+      "to": "backend.pipeline",
+      "label": "audit"
+    },
+    {
+      "from": "backend.cli",
+      "to": "backend.monitor.watcher",
+      "label": "monitor"
+    },
+    {
+      "from": "backend.cli",
+      "to": "backend.monitor.responder",
+      "label": "respond"
+    },
+    {
+      "from": "backend.cli",
+      "to": "backend.tools.base",
+      "label": "tools: which"
+    },
+    {
+      "from": "backend.server.routes",
+      "to": "backend.server.audits",
+      "label": "delegates runs"
+    },
+    {
+      "from": "backend.server.routes",
+      "to": "backend.server.monitors",
+      "label": "delegates sessions"
+    },
+    {
+      "from": "backend.server.routes",
+      "to": "backend.store",
+      "label": "Store.from_env"
+    },
+    {
+      "from": "backend.server.audits",
+      "to": "backend.pipeline",
+      "label": "AuditPipeline"
+    },
+    {
+      "from": "backend.server.audits",
+      "to": "backend.agents.scripted",
+      "label": "ScriptedClient"
+    },
+    {
+      "from": "backend.server.audits",
+      "to": "backend.report",
+      "label": "renders reports"
+    },
+    {
+      "from": "backend.server.audits",
+      "to": "backend.server.core",
+      "label": "EventLog"
+    },
+    {
+      "from": "backend.server.monitors",
+      "to": "backend.server.core",
+      "label": "EventLog"
+    },
+    {
+      "from": "backend.server.audits",
+      "to": "backend.store",
+      "label": "reads/writes runs"
+    },
+    {
+      "from": "backend.server.monitors",
+      "to": "backend.store",
+      "label": "reads/writes sessions"
+    },
+    {
+      "from": "backend.server.monitors",
+      "to": "backend.monitor.drill",
+      "label": "run_drill"
+    },
+    {
+      "from": "backend.server.monitors",
+      "to": "backend.monitor.watcher",
+      "label": "Monitor"
+    },
+    {
+      "from": "backend.server.monitors",
+      "to": "backend.policy",
+      "label": "loopback/chain checks"
+    },
+    {
+      "from": "backend.store",
+      "to": "db",
+      "label": "SQL"
+    },
+    {
+      "from": "backend.server.core",
+      "to": "runs-dir",
+      "label": "events.jsonl"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.agents.llm",
+      "label": "Agent, LLMClient"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.agents.toolbox",
+      "label": "audit_tools"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.agents.prompts",
+      "label": "prompts"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.sandbox.workspace",
+      "label": "Workspace"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.sandbox.chain",
+      "label": "SandboxChain"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.tools",
+      "label": "runs tools"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.models",
+      "label": "AuditReport"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.report",
+      "label": "writes report"
+    },
+    {
+      "from": "backend.pipeline",
+      "to": "backend.events",
+      "label": "emit"
+    },
+    {
+      "from": "backend.agents.llm",
+      "to": "anthropic",
+      "label": "messages API"
+    },
+    {
+      "from": "backend.agents.toolbox",
+      "to": "backend.policy",
+      "label": "check_agent_solidity"
+    },
+    {
+      "from": "backend.agents.toolbox",
+      "to": "backend.tools",
+      "label": "foundry/fuzzers/slither/mythril"
+    },
+    {
+      "from": "backend.agents.toolbox",
+      "to": "backend.sandbox.chain",
+      "label": "cast/deploy"
+    },
+    {
+      "from": "backend.agents.scripted",
+      "to": "backend.sandbox.workspace",
+      "label": "ROOT"
+    },
+    {
+      "from": "backend.sandbox.chain",
+      "to": "backend.policy",
+      "label": "assert_sandbox_rpc"
+    },
+    {
+      "from": "backend.sandbox.chain",
+      "to": "backend.tools.base",
+      "label": "run anvil"
+    },
+    {
+      "from": "backend.sandbox.chain",
+      "to": "evm-rpc",
+      "label": "Anvil 127.0.0.1:31337"
+    },
+    {
+      "from": "backend.sandbox.workspace",
+      "to": "runs-dir",
+      "label": "writes workspaces"
+    },
+    {
+      "from": "backend.tools.foundry",
+      "to": "backend.tools.base",
+      "label": "run"
+    },
+    {
+      "from": "backend.tools.slither",
+      "to": "backend.tools.base",
+      "label": "run"
+    },
+    {
+      "from": "backend.tools.mythril",
+      "to": "backend.tools.base",
+      "label": "run"
+    },
+    {
+      "from": "backend.tools.fuzzers",
+      "to": "backend.tools.base",
+      "label": "run"
+    },
+    {
+      "from": "backend.tools.base",
+      "to": "security-tools",
+      "label": "subprocess"
+    },
+    {
+      "from": "backend.tools",
+      "to": "backend.events",
+      "label": "traced"
+    },
+    {
+      "from": "backend.report",
+      "to": "backend.models",
+      "label": "AuditReport"
+    },
+    {
+      "from": "backend.monitor.watcher",
+      "to": "backend.monitor.detectors",
+      "label": "detectors"
+    },
+    {
+      "from": "backend.monitor.watcher",
+      "to": "backend.monitor.alerts",
+      "label": "AlertSink"
+    },
+    {
+      "from": "backend.monitor.watcher",
+      "to": "backend.monitor.triage",
+      "label": "AlertTriage"
+    },
+    {
+      "from": "backend.monitor.watcher",
+      "to": "evm-rpc",
+      "label": "web3 reads"
+    },
+    {
+      "from": "backend.monitor.watcher",
+      "to": "backend.events",
+      "label": "emit"
+    },
+    {
+      "from": "backend.monitor.triage",
+      "to": "anthropic",
+      "label": "triage alerts"
+    },
+    {
+      "from": "backend.monitor.alerts",
+      "to": "webhook",
+      "label": "POST alerts"
+    },
+    {
+      "from": "backend.monitor.drill",
+      "to": "backend.monitor.watcher",
+      "label": "Monitor"
+    },
+    {
+      "from": "backend.monitor.drill",
+      "to": "backend.sandbox.chain",
+      "label": "SandboxChain"
+    },
+    {
+      "from": "backend.monitor.drill",
+      "to": "backend.tools.foundry",
+      "label": "deploy"
+    },
+    {
+      "from": "backend.monitor.responder",
+      "to": "backend.policy",
+      "label": "authorization gate"
+    },
+    {
+      "from": "backend.monitor.responder",
+      "to": "evm-rpc",
+      "label": "sends response tx"
+    },
+    {
+      "from": "backend.llm.adapters",
+      "to": "anthropic",
+      "label": "AI_PROVIDER=anthropic"
+    },
+    {
+      "from": "backend.llm.adapters",
+      "to": "llm-providers",
+      "label": "chat completions"
+    },
+    {
+      "from": "backend.aiagent.remediation",
+      "to": "backend.aiagent.sources",
+      "label": "working copies"
+    },
+    {
+      "from": "backend.aiagent.remediation",
+      "to": "backend.marketplace.zkprove",
+      "label": "re-runs scenario"
+    },
+    {
+      "from": "backend.aiagent.sources",
+      "to": "backend.tools.foundry",
+      "label": "compile + test"
+    },
+    {
+      "from": "backend.aiagent.sources",
+      "to": "backend.policy",
+      "label": "check_agent_solidity"
+    },
+    {
+      "from": "backend.aiagent",
+      "to": "backend.marketplace.scenario",
+      "label": "ScenarioPlan"
+    },
+    {
+      "from": "backend.marketplace.pact",
+      "to": "backend.marketplace.zkprove",
+      "label": "bzprove pact"
+    },
+    {
+      "from": "backend.marketplace.scenario",
+      "to": "backend.marketplace.pact",
+      "label": "validates against"
+    },
+    {
+      "from": "backend.marketplace.zkprove",
+      "to": "backend.zk.bzprove",
+      "label": "subprocess, JSON"
+    },
+    {
+      "from": "backend.marketplace.chain",
+      "to": "backend.contracts.escrow",
+      "label": "reads state, relays tx"
+    },
+    {
+      "from": "backend.marketplace.chain",
+      "to": "backend.contracts.deploy",
+      "label": "deployment manifest"
+    },
+    {
+      "from": "backend.marketplace.chain",
+      "to": "backend.marketplace.records",
+      "label": "event index"
+    },
+    {
+      "from": "backend.marketplace.chain",
+      "to": "evm-rpc",
+      "label": "web3, :8545"
+    },
+    {
+      "from": "backend.marketplace.records",
+      "to": "backend.store",
+      "label": "same database"
+    },
+    {
+      "from": "backend.firewall",
+      "to": "backend.contracts.firewall",
+      "label": "reads guard ABI (contracts/out)"
+    },
+    {
+      "from": "backend.firewall",
+      "to": "backend.policy",
+      "label": "sandbox check"
+    },
+    {
+      "from": "backend.zk.bzprove",
+      "to": "backend.zk.guest",
+      "label": "executes / proves"
+    },
+    {
+      "from": "backend.local-chain",
+      "to": "backend.contracts.deploy",
+      "label": "forge script"
+    },
+    {
+      "from": "backend.local-chain",
+      "to": "backend.zk.bzprove",
+      "label": "vkey, pact, prove"
+    },
+    {
+      "from": "backend.local-chain",
+      "to": "evm-rpc",
+      "label": "starts Anvil :8545"
+    }
+  ]
+}

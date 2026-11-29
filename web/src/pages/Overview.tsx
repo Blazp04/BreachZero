@@ -34,15 +34,7 @@ export default function Overview() {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* What is happening right now */}
         <section className="flex min-h-[236px] flex-col justify-between rounded-(--radius-card) bg-ink p-7 text-on-ink lg:col-span-7">
-          <span className="flex items-center gap-2.5 text-[12.5px] font-semibold">
-            {d.live ? (
-              <span className="flex h-3.5 items-end gap-[3px]" aria-hidden>
-                {[0, 0.2, 0.4].map((delay) => <span key={delay} className="h-full w-[3px] origin-bottom animate-bars rounded-full bg-brand" style={{ animationDelay: `${delay}s` }} />)}
-              </span>
-            ) : <span className="size-2 rounded-full bg-on-ink/40" />}
-            <span className={d.live ? "text-brand" : "text-on-ink/60"}>{d.live ? "Live now" : "Idle"}</span>
-          </span>
-          <div className="my-6">
+          <div className="mb-6 flex flex-1 flex-col justify-center">
             <div className={cx(DISPLAY, "text-[30px] leading-[1.05] sm:text-[36px]")}>
               {d.live ? `${contractName(d.live)} is under attack` : "Nothing is running"}
             </div>
@@ -87,7 +79,7 @@ export default function Overview() {
                       <span className="block truncate text-[12.5px] text-muted">{modeLabel[r.mode]} · {relTime(r.finished_at)}</span>
                     </span>
                     <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
-                      {r.findings_open > 0 && <Chip className="bg-signal text-on-status">{r.findings_open} open</Chip>}
+                      {r.findings_open > 0 && <Chip className="bg-bad text-on-status">{r.findings_open} open</Chip>}
                       {r.findings_resolved > 0 && <Chip className="bg-ok-soft text-ok">{r.findings_resolved} fixed</Chip>}
                       {r.findings_total === 0 && <Chip className="bg-sunken text-muted">No findings</Chip>}
                     </span>
@@ -103,7 +95,7 @@ export default function Overview() {
           <Tile className="p-6">
             <div className="text-[12.5px] font-semibold text-muted">Findings fixed</div>
             <div className={cx(DISPLAY, "mt-3 text-[44px] leading-none")}>{d.loading ? "–" : d.fixed}<span className="text-[22px] text-faint"> / {d.found}</span></div>
-            <div className="mt-4"><SplitBar height={8} parts={[{ value: d.fixed, color: "var(--color-ink)", label: "fixed" }, { value: d.found - d.fixed, color: "var(--color-signal)", label: "not fixed" }]} /></div>
+            <div className="mt-4"><SplitBar height={8} parts={[{ value: d.fixed, color: "var(--color-ink)", label: "fixed" }, { value: d.found - d.fixed, color: "var(--color-bad)", label: "not fixed" }]} /></div>
           </Tile>
           <Tile className="p-6">
             <div className="text-[12.5px] font-semibold text-muted">Time to verdict</div>
@@ -178,7 +170,7 @@ function Chip({ className, children }: { className?: string; children: ReactNode
 
 function Tag({ item }: { item: ActivityItem }) {
   return (
-    <span className={cx("flex h-6 w-[52px] shrink-0 items-center justify-center rounded-full font-mono text-[10.5px] font-semibold tracking-[0.04em]", item.tone === "live" ? "bg-brand text-on-brand" : item.tone === "bad" ? "bg-signal-soft text-signal" : item.tone === "ok" ? "bg-ok-soft text-ok" : "bg-sunken text-muted")}>
+    <span className={cx("flex h-6 w-[52px] shrink-0 items-center justify-center rounded-full font-mono text-[10.5px] font-semibold tracking-[0.04em]", item.tone === "live" ? "bg-brand text-on-brand" : item.tone === "bad" ? "bg-bad-soft text-bad" : item.tone === "ok" ? "bg-ok-soft text-ok" : "bg-sunken text-muted")}>
       {item.kind === "live" ? "LIVE" : item.tag}
     </span>
   );

@@ -17,7 +17,7 @@ import { PageBackdrop } from "../launch/backdrop";
 import { ChainStage } from "../launch/stage";
 import { FundPool } from "../launch/fundVisuals";
 import { donate, raised, sourceLabel, useCampaign, type Campaign as CampaignT } from "../lib/campaigns";
-import { connect, disconnect, hasBrowserWallet, shortAddress, useWallet } from "../lib/wallet";
+import { connect, disconnect, hasBrowserWallet, shortAddress, useWallet } from "../lib/publicWallet";
 
 const DISPLAY = "font-display font-bold tracking-[-0.04em]";
 const AMOUNTS = [5, 25, 100];

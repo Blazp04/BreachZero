@@ -170,6 +170,20 @@ def _vault_call(ctx: Ctx, *args: str, role: str = "observer") -> list[Block]:
     return [call("sandbox_cast", args=[args[0], addr, *args[1:]], role=role)] if addr else []
 
 
+def _proposal_outcome(ctx: Ctx) -> list[Block]:
+    """What the scripted auditor says about its last guard-rule proposal. Read from the harness's answer,
+    so the narration cannot claim a result the harness did not give."""
+    text = " ".join(str(r.get("content", "")) for r in ctx.results if isinstance(r, dict))
+    if '"status": "rejected"' in text:
+        why = (" The owner's sweepExcess legitimately takes out ETH the owner never deposited, so the rule is too "
+               "strict for this vault." if "test_sweepOnlyTakesExcess" in text else "")
+        return [say("The harness rejected that rule: an intended-behaviour test fails with it compiled in." + why
+                    + " It stays out of the guard; the guard's own reentrancy lock covers the nested call.")]
+    if '"status": "candidate"' in text:
+        return [say("Accepted as a candidate. It is validated again when the guard is generated.")]
+    return []
+
+
 def community_vault() -> Playbook:
     sec = lambda n: (_PB / "security" / n).read_text()
     audit_v0: list[Step] = [
@@ -198,6 +212,12 @@ def community_vault() -> Playbook:
                   regression_test_path="test/security/F001_FeeRecipientAccess.t.sol",
                   regression_test_name="test_outsiderCannotRedirectFees",
                   source_tools=["manual", "sandbox transaction"])),
+        step(say("The same property can be enforced on-chain by the guard BreachZero generates from this "
+                 "audit. Proposing one more rule for it: fees must never be pointed at the zero address."),
+             call("propose_guard_rule", id="fee-recipient-set",
+                  description="The fee recipient is never the zero address, so fees are never burned.",
+                  condition="feeRecipient != address(0)", captures=[], finding_id="F-001")),
+        _proposal_outcome,
         step(say("transferOwnership checks tx.origin instead of msg.sender. Slither flagged it too. "
                  "Testing whether a contract the owner merely calls can take the vault."),
              call("write_test", path="test/security/F002_TxOriginOwnership.t.sol",
@@ -237,6 +257,15 @@ def community_vault() -> Playbook:
                   regression_test_path="test/security/F003_WithdrawReentrancy.t.sol",
                   regression_test_name="test_withdrawCannotBeReentered",
                   source_tools=["slither:reentrancy-eth", "manual"])),
+        step(say("A candidate guard rule for the stale-balance window: one call should not take out more "
+                 "than the caller had on deposit. Letting the harness check it against the intended behaviour."),
+             call("propose_guard_rule", id="caller-balance-bound",
+                  description="One call takes out no more ETH than the caller had on deposit before it.",
+                  condition="address(this).balance + callerDeposit >= vaultBefore",
+                  captures=[{"name": "callerDeposit", "expression": "balances[msg.sender]", "type": "uint256"},
+                            {"name": "vaultBefore", "expression": "address(this).balance", "type": "uint256"}],
+                  finding_id="F-003")),
+        _proposal_outcome,
         step(say("The fee transfer is required to succeed. If the recipient rejects ETH, does the "
                  "member still get their money?"),
              call("write_test", path="test/security/F004_FeeRecipientDoS.t.sol",

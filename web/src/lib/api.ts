@@ -61,6 +61,77 @@ export interface IterationRecord {
   started_at: string;
 }
 
+/**
+ * The firewall guard an audit ends with: how each function of the contract would be guarded, the
+ * limits and invariants, and what replaying the audit's own exploit tests against the guarded,
+ * still-vulnerable contract came to. `refused` and `failed` carry a `reason` and no measurement.
+ */
+export interface GuardSpec {
+  version: number;
+  status: "generated" | "refused" | "failed";
+  reason: string | null;
+  contract: { name: string; file: string; source_sha256: string; version: string } | null;
+  origin: { run_id: string; mode: string; generated_at: string };
+  functions: {
+    signature: string;
+    selector: string | null;
+    class: string;
+    scope: string | null;
+    guarded: boolean;
+    attestation_gated: boolean;
+    reason: string;
+  }[];
+  scopes: string[];
+  limits: {
+    config: { field: string; value: boolean | number | string; how: string }[];
+    relaxations: { field: string; before: boolean | number | string; after: boolean | number | string; test: string; error: string }[];
+    calibration?: string | null;
+  };
+  invariants: {
+    id: string;
+    description: string;
+    condition: string;
+    captures: { name: string; type: string; expression: string }[];
+    proposed_by: string[];
+    status: "validated" | "rejected" | "unvalidated";
+    reason: string | null;
+  }[];
+  findings: { id: string; category: string; treatment: string }[];
+  hold_path: { generated: boolean; note: string; balance_mapping?: string | null } | null;
+  notes: string[];
+  measurement: GuardMeasurement | null;
+  artifacts: Record<string, string>;
+}
+
+export interface GuardMeasurement {
+  summary: string;
+  measured: string;
+  exploits: { total?: number; blocked?: number; not_blocked?: number; inconclusive?: number };
+  functional: { total?: number; passes?: number; broken_by_guard?: number; failed_otherwise?: number };
+  exploit_tests: {
+    finding: string;
+    test: string;
+    result: "blocked" | "not_blocked" | "inconclusive";
+    how: string;
+    guard_errors: string[];
+    without_guard: string;
+    with_guard: string;
+    covered_by: string | null;
+  }[];
+  functional_tests: { test: string; result: "passes" | "broken_by_guard" | "failed_otherwise"; detail: string | null }[];
+  other_security_tests: { test: string; without_guard: string; with_guard: string; note: string }[];
+  limits_in_force: Record<string, boolean | number | string>;
+  invariants_in_force: string[];
+  replay_build: Record<string, unknown>;
+  gas: {
+    note: string;
+    functions: { function: string; original: number; guarded: number; overhead: number }[];
+    runtime_size_original: number | null;
+    runtime_size_guarded: number | null;
+  } | null;
+  caveats: string[];
+}
+
 export interface AuditReport {
   run_id: string;
   target: string;
@@ -75,6 +146,8 @@ export interface AuditReport {
   residual_risks: string[];
   tools_available: Record<string, boolean>;
   llm_usage: Record<string, unknown>;
+  /** Missing on runs from before the guard phase existed; null when the phase is switched off or broke. */
+  guard?: GuardSpec | null;
 }
 
 export interface RunSummary {
@@ -198,7 +271,14 @@ export interface BzEvent {
   [key: string]: any;
 }
 
-export class ApiError extends Error {}
+/** A failed API call. `status` is the HTTP status (0 when the request never got an answer). */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.status = status;
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -210,7 +290,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* keep the status text */
     }
-    throw new ApiError(message);
+    throw new ApiError(message, res.status);
   }
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("json") ? res.json() : res.text()) as Promise<T>;
@@ -230,6 +310,8 @@ export const api = {
 export function useApi<T>(path: string | null, intervalMs?: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // HTTP status of the last failure (401, 403, 404...), so a view can tell "not allowed" from "broken".
+  const [status, setStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(!!path);
   const alive = useRef(true);
 
@@ -240,9 +322,13 @@ export function useApi<T>(path: string | null, intervalMs?: number) {
       if (alive.current) {
         setData(d);
         setError(null);
+        setStatus(null);
       }
     } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : String(e));
+      if (alive.current) {
+        setError(e instanceof Error ? e.message : String(e));
+        setStatus(e instanceof ApiError ? e.status : 0);
+      }
     } finally {
       if (alive.current) setLoading(false);
     }
@@ -259,5 +345,5 @@ export function useApi<T>(path: string | null, intervalMs?: number) {
     };
   }, [load, intervalMs, path]);
 
-  return { data, error, loading, reload: load };
+  return { data, error, status, loading, reload: load };
 }

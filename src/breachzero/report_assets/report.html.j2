@@ -256,6 +256,21 @@ td b{font-weight:600}
 .diff pre .hunk{margin:6px 0;border-block:1px solid var(--line);padding-top:2px;padding-bottom:2px;padding-left:30px;background:var(--sunken);color:var(--faint)}
 .diff pre .hunk:first-child{margin-top:0;border-top:0}
 
+/* firewall guard */
+.replay{padding:26px 30px 28px}
+.replay h3{margin-top:8px;max-width:30ch;font-size:26px;line-height:1.2;letter-spacing:-.02em}
+.replay p{margin-top:12px;max-width:86ch;color:var(--ink-2);line-height:1.6}
+.replay p.stop{color:var(--signal)}
+.guard .tile+.tile{margin-top:14px}
+.guard code{font:500 12px var(--mono);font-variant-ligatures:none;overflow-wrap:anywhere}
+.guard td b{white-space:nowrap}
+.guard td .role{margin-top:3px;line-height:1.45}
+.guard .cond{min-width:240px}
+.guard .caveats{padding:24px 30px 28px}
+.guard .caveats li{display:flex;gap:16px;padding:11px 0;border-top:1px solid var(--line);color:var(--ink-2);line-height:1.55}
+.guard .caveats li::before{content:"";flex:none;width:6px;height:6px;margin-top:8px;border-radius:2px;background:var(--faint)}
+.guard .caveats ul{margin-top:12px}
+
 /* limits */
 .limits{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
 .limits .tile{padding:24px 30px 28px}
@@ -337,6 +352,7 @@ footer .mono{font-size:11.5px}
   ('checks', 'Checks', '', false),
   ('versions', 'Versions', r.iterations|length, false),
   ('changes', 'Changes', '', false) if v.diff_files else none,
+  ('guard', 'Firewall guard', guard.count, false) if guard else none,
   ('limits', 'Limits', '', false),
 ]|select|list %}
 
@@ -578,6 +594,127 @@ footer .mono{font-size:11.5px}
     <pre>{% for kind, text in d.lines %}<span class="{{ kind }}">{{ text or ' ' }}</span>{% endfor %}</pre>
   </div>
   {% endfor %}
+</section>
+{% endif %}
+
+{% if guard %}
+{% set g = guard.g %}
+{% set m = guard.m %}
+<section id="guard" class="guard">
+  <div class="head"><h2>Firewall guard</h2><span>The audit as an on-chain guard, measured on the original v0</span></div>
+  <div class="tile replay">
+    <div class="micro">Replay of the audit's own tests against the guarded, still-vulnerable contract</div>
+    {% if m %}
+    <h3>{{ m.summary }}</h3>
+    <p>{{ m.measured }}</p>
+    {% else %}
+    <h3>{{ 'The contract was not instrumented' if g.status == 'refused' else 'The guard was not generated' }}</h3>
+    <p class="stop">{{ g.reason }}</p>
+    <p>Nothing was replayed against a guarded contract.</p>
+    {% endif %}
+    {% if g.contract %}<p class="note">{{ g.contract.name }} · {{ g.contract.file }} · version {{ g.contract.version }} · sha256 {{ g.contract.source_sha256[:12] }}{% if g.artifacts %} · files: {{ g.artifacts.values()|join(', ') }}{% endif %}</p>{% endif %}
+  </div>
+
+  {% if m %}
+  <div class="tile"><div class="table scroll">
+    <table>
+      <tr><th>Finding</th><th>Exploit test</th><th>With the guard on</th><th>What happened</th></tr>
+      {% for x in guard.exploits %}
+      <tr>
+        <td class="id">{% if x.finding %}{{ x.finding }}{% else %}<span class="none">—</span>{% endif %}</td>
+        <td class="rule">{{ x.short.split('::')|last }}<span class="role">{{ x.short.split('::')|first }}</span></td>
+        <td><span class="tone {{ x.tone }}">{{ x.label }}</span></td>
+        <td class="why">{{ x.how }}{% if x.covered_by %}<span class="role">Which layer would cover it: {{ x.covered_by }}</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="why">No exploit test was replayed: the audit confirmed no finding with a regression test.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <div class="more">
+    <details><summary>Intended-behaviour tests with the guard on · {{ m.functional.passes }}/{{ m.functional.total }} pass</summary>
+      <div class="scroll"><table>
+        <tr><th>Test</th><th>Result</th><th>Detail</th></tr>
+        {% for x in guard.functional %}<tr><td class="id">{{ x.short }}</td><td><span class="tone {{ x.tone }}">{{ x.label }}</span></td><td class="why">{{ x.detail or '' }}</td></tr>{% endfor %}
+      </table></div>
+    </details>
+    {% if guard.others %}
+    <details><summary>Other security tests · listed, not counted</summary>
+      <div class="scroll"><table>
+        <tr><th>Test</th><th>Without the guard</th><th>With the guard</th></tr>
+        {% for x in guard.others %}<tr><td class="id">{{ x.short }}</td><td class="why">{{ x.without_guard }}</td><td class="why">{{ x.with_guard }}</td></tr>{% endfor %}
+      </table></div>
+    </details>
+    {% endif %}
+    {% if m.gas %}
+    <details><summary>Gas, original against guarded</summary>
+      <div class="scroll"><table>
+        <tr><th>Function</th><th class="r">Original</th><th class="r">Guarded</th><th class="r">Overhead</th></tr>
+        {% for x in m.gas.functions %}<tr><td class="id">{{ x.function }}</td><td class="r mono">{{ '{:,}'.format(x.original) }}</td><td class="r mono">{{ '{:,}'.format(x.guarded) }}</td><td class="r mono muted">{{ '{:+,}'.format(x.overhead) }}</td></tr>{% endfor %}
+      </table></div>
+      <p class="note">{{ m.gas.note }}{% if m.gas.runtime_size_guarded %} Runtime code: {{ '{:,}'.format(m.gas.runtime_size_original) }} bytes originally, {{ '{:,}'.format(m.gas.runtime_size_guarded) }} bytes guarded.{% endif %}</p>
+    </details>
+    {% endif %}
+  </div></div>
+
+  <div class="tile caveats">
+    <div class="micro">What this replay does not say</div>
+    <ul>{% for c in m.caveats %}<li>{{ c }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <h3 class="sub">How the guard treats each function</h3>
+  <div class="tile"><div class="table scroll">
+    <table>
+      <tr><th>Function</th><th>Class</th><th>Scope</th><th>Guard</th><th>Why</th></tr>
+      {% for f in g.functions %}
+      <tr>
+        <td class="rule">{{ f.signature }}</td>
+        <td>{{ f.class|capitalize }}</td>
+        <td>{% if f.scope %}{{ f.scope }}{% else %}<span class="none">—</span>{% endif %}</td>
+        <td>{% if f.guarded %}<span class="tone ok">Guarded</span>{% if f.attestation_gated %}<span class="role">attestation in production</span>{% endif %}{% else %}<span class="tone info">Not guarded</span>{% endif %}</td>
+        <td class="why">{{ f.reason }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div></div>
+
+  <h3 class="sub">Limits</h3>
+  <div class="tile"><div class="table scroll">
+    <table>
+      <tr><th>Limit</th><th>Value</th><th>How it was chosen</th></tr>
+      {% for l in guard.limits %}<tr><td class="rule">{{ l.field }}</td><td><b>{{ l.shown }}</b></td><td class="why">{{ l.how }}</td></tr>{% endfor %}
+    </table>
+    <p class="note">{{ g.limits.calibration }}</p>
+  </div></div>
+
+  <h3 class="sub">Invariants</h3>
+  {% if guard.invariants %}
+  <div class="tile"><div class="table scroll">
+    <table>
+      <tr><th>Id</th><th>Status</th><th>Condition after the call</th><th>Proposed by</th></tr>
+      {% for i in guard.invariants %}
+      <tr>
+        <td class="id">{{ i.id }}</td>
+        <td><span class="tone {{ i.tone }}">{{ i.label }}</span></td>
+        <td class="cond"><code>{{ i.condition }}</code><span class="role">{{ i.description }}{% if i.captures %} Captured before the call: {% for c in i.captures %}{{ c.name }} = {{ c.expression }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</span>{% if i.reason %}<span class="role">{{ 'Rejected' if i.status == 'rejected' else 'Not validated' }}: {{ i.reason }}.</span>{% endif %}</td>
+        <td class="why">{{ i.proposed_by|join(', ') }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div></div>
+  {% else %}
+  <div class="tile empty">No candidate invariant was proposed.</div>
+  {% endif %}
+
+  <div class="tile caveats">
+    <div class="micro">Notes on the spec</div>
+    <ul>
+      {% for f in g.findings %}<li>{{ f.id }} ({{ f.category }}): {{ f.treatment }}</li>{% endfor %}
+      <li>{{ g.hold_path.note }}</li>
+      {% for n in g.notes %}<li>{{ n }}</li>{% endfor %}
+    </ul>
+  </div>
 </section>
 {% endif %}
 

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Box, Bug, Check, LoaderCircle, ShieldCheck, TriangleAlert, Wrench, X } from "lucide-react";
+import { Box, Bug, Check, LoaderCircle, Minus, ShieldCheck, TriangleAlert, Wrench, X } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { FindingStatusPill, Segmented, SeverityTag, cx } from "../components/ui";
 import { sevColor } from "../lib/format";
@@ -28,12 +28,13 @@ export function ActorMark({ actor, size = 22 }: { actor: Actor; size?: number })
 }
 
 /* ------------------------------------------------------------------ phase track */
-const SHORT_PHASE: Partial<Record<string, string>> = { baseline: "Baseline", remediate: "Fix" };
+const SHORT_PHASE: Partial<Record<string, string>> = { baseline: "Baseline", remediate: "Fix", guard: "Guard" };
 
 export function PhaseTrack({ view, elapsed, running }: { view: RunState; elapsed?: number; running?: boolean }) {
   const it = view.iterations.find((i) => i.n === view.iteration);
   const last = view.status !== "running";
-  const steps = phasesFor(view.mode).filter((p) => !(p === "remediate" && last && !it?.phases.remediate));
+  // The guard comes once, after the last score: it is drawn when it starts, and from then on no fix round can follow.
+  const steps = phasesFor(view.mode).filter((p) => (p === "guard" ? !!it?.phases.guard : !(p === "remediate" && (last || it?.phases.guard) && !it?.phases.remediate)));
   return (
     <div className="scroll-thin flex items-center gap-3 overflow-x-auto px-4 py-3 lg:gap-4 lg:px-5">
       <div className="flex shrink-0 items-center gap-1">
@@ -58,7 +59,8 @@ export function PhaseTrack({ view, elapsed, running }: { view: RunState; elapsed
       <div className="flex min-w-0 flex-1 items-center">
         {steps.map((p, idx) => {
           const ph = it?.phases[p];
-          const state = !ph ? "todo" : ph.status === "started" ? "now" : ph.status === "failed" ? "failed" : "done";
+          // A guard that was not generated is not a failed audit: the phase is marked as left out, not as broken.
+          const state = !ph ? "todo" : ph.status === "started" ? "now" : ph.status === "failed" ? (p === "guard" ? "left" : "failed") : "done";
           const score = p === "criteria" && it?.criteria ? `${it.criteria.filter((c) => c.passed).length}/${it.criteria.length}` : null;
           return (
             <Fragment key={p}>
@@ -67,7 +69,7 @@ export function PhaseTrack({ view, elapsed, running }: { view: RunState; elapsed
                   <motion.span className="absolute inset-y-0 left-0 bg-ink" initial={false} animate={{ width: state === "todo" ? "0%" : "100%" }} transition={{ duration: 0.4 }} />
                 </span>
               )}
-              <span className={cx("flex shrink-0 items-center gap-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-all duration-300 lg:gap-1.5 lg:text-[12.5px]", state === "todo" ? "text-faint" : state === "now" ? "bg-ink py-1 pr-2.5 pl-1.5 text-on-ink" : state === "failed" ? "text-bad" : "text-ink")}>
+              <span className={cx("flex shrink-0 items-center gap-1 rounded-full text-[12px] font-medium whitespace-nowrap transition-all duration-300 lg:gap-1.5 lg:text-[12.5px]", state === "todo" ? "text-faint" : state === "now" ? "bg-ink py-1 pr-2.5 pl-1.5 text-on-ink" : state === "failed" ? "text-bad" : state === "left" ? "text-warn" : "text-ink")} title={state === "left" ? `No guard was generated${ph?.detail ? `: ${ph.detail}` : ""}` : undefined}>
                 <span
                   className={cx(
                     "flex size-[15px] items-center justify-center rounded-full border",
@@ -75,10 +77,12 @@ export function PhaseTrack({ view, elapsed, running }: { view: RunState; elapsed
                     state === "now" && "border-on-ink/60",
                     state === "done" && "border-ink bg-ink text-on-ink",
                     state === "failed" && "border-bad bg-bad text-on-status",
+                    state === "left" && "border-warn bg-warn text-on-status",
                   )}
                 >
                   {state === "done" && <Check size={9} strokeWidth={3.5} />}
                   {state === "failed" && <X size={9} strokeWidth={3.5} />}
+                  {state === "left" && <Minus size={9} strokeWidth={3.5} />}
                   {state === "now" && <span className="size-[7px] animate-breathe rounded-full bg-on-ink" />}
                 </span>
                 {SHORT_PHASE[p] ? <><span className="2xl:hidden">{SHORT_PHASE[p]}</span><span className="hidden 2xl:inline">{PHASE_LABEL[p]}</span></> : PHASE_LABEL[p]}

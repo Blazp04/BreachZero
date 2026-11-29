@@ -103,9 +103,9 @@ function buildModel(view: RunState, detail: RunDetail): Model {
 /* ------------------------------------------------------------------ pieces */
 const TITLE = "font-display font-bold tracking-[-0.03em]";
 const TILE = "rounded-(--radius-card) bg-surface";
-const toneText: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", bad: "text-signal", info: "text-ink-2" };
-const toneFill: Record<Tone, string> = { ok: "bg-ink", info: "bg-ink", warn: "bg-sev-medium", bad: "bg-signal" };
-const LEGEND = [["bg-ink", "Clean"], ["bg-sev-medium", "Flagged something"], ["bg-signal", "Failed"]] as const;
+const toneText: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", bad: "text-bad", info: "text-ink-2" };
+const toneFill: Record<Tone, string> = { ok: "bg-ink", info: "bg-ink", warn: "bg-sev-medium", bad: "bg-bad" };
+const LEGEND = [["bg-ink", "Clean"], ["bg-sev-medium", "Flagged something"], ["bg-bad", "Failed"]] as const;
 const TOOL_SEV: Record<string, string> = {
   Critical: "var(--color-sev-critical)", High: "var(--color-sev-high)", Medium: "var(--color-sev-medium)", Low: "var(--color-sev-low)", Informational: "var(--color-sev-info)",
 };

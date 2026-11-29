@@ -2,9 +2,10 @@
  * Turns the audit event stream into the state the run view draws.
  * One reducer serves live runs, finished runs and replays, so they can never disagree.
  */
-import type { BzEvent, AuditReport, Criterion, Finding, FindingStatus, RunMode, Severity, ToolFinding } from "./api";
+import type { BzEvent, AuditReport, Criterion, Finding, FindingStatus, GuardSpec, RunMode, Severity, ToolFinding } from "./api";
 
-export type PhaseName = "build" | "deploy" | "baseline" | "audit" | "verify" | "criteria" | "remediate";
+/** `guard` comes once, at the very end: the firewall guard written from the audit and replayed against its exploit tests. */
+export type PhaseName = "build" | "deploy" | "baseline" | "audit" | "verify" | "criteria" | "remediate" | "guard";
 export type ToolKey = "slither" | "mythril" | "forge" | "echidna" | "medusa";
 export type AgentKey = "auditor" | "remediator";
 export type Actor = "harness" | "sandbox" | ToolKey | AgentKey;
@@ -45,6 +46,7 @@ export const PHASE_LABEL: Record<PhaseName, string> = {
   verify: "Verify",
   criteria: "Score",
   remediate: "Remediate",
+  guard: "Firewall guard",
 };
 
 export interface ToolView {
@@ -197,8 +199,8 @@ export function openFindings(s: RunState): FindingView[] {
 
 export function phasesFor(mode: RunMode): PhaseName[] {
   return mode === "tools"
-    ? ["build", "deploy", "baseline", "verify", "criteria"]
-    : ["build", "deploy", "baseline", "audit", "verify", "criteria", "remediate"];
+    ? ["build", "deploy", "baseline", "verify", "criteria", "guard"]
+    : ["build", "deploy", "baseline", "audit", "verify", "criteria", "remediate", "guard"];
 }
 
 function toolKey(tool: string): ToolKey | null {
@@ -353,10 +355,25 @@ export function reduceRun(prev: RunState, ev: BzEvent): RunState {
           audit: n === 0 ? "Handing the contract to the audit agent" : "Re-audit: testing the fixes and looking for new issues",
           verify: "Final verification: every test again, then fuzzing",
           remediate: `Remediation agent takes over with ${open} open finding${open === 1 ? "" : "s"}`,
+          guard: "Writing the firewall guard and replaying the exploit tests against the guarded original",
         };
         if (text[name]) say(name === "audit" ? "auditor" : name === "remediate" ? "remediator" : "harness", text[name]);
-      } else if (ev.status === "failed") {
-        feed("harness", "bad", `${PHASE_LABEL[name]} failed`, ev.detail);
+      } else if (ev.status === "failed" && name !== "guard") {
+        // The guard phase explains itself in `guard.spec`: a contract it declines to guard is not a failed audit.
+        feed("harness", "bad", `${PHASE_LABEL[name] ?? name} failed`, ev.detail);
+      }
+      break;
+    }
+    case "guard.spec": {
+      const spec = ev.spec as GuardSpec | null;
+      if (spec?.status === "generated" && spec.measurement) {
+        say("harness", `Firewall guard: ${spec.measurement.summary}`);
+        feed("harness", "info", `Firewall guard: ${spec.measurement.summary}`);
+      } else {
+        const why = spec?.reason ?? ev.error ?? undefined;
+        const text = spec?.status === "refused" ? "Firewall guard: this contract was not instrumented, so nothing was replayed" : "Firewall guard: the guard could not be generated";
+        say("harness", text, { tone: "warn" });
+        feed("harness", "warn", why ? `${text}. ${why}` : text);
       }
       break;
     }
@@ -606,10 +623,15 @@ export function eventsFromReport(r: AuditReport, mode: RunMode): BzEvent[] {
     push("tests", { iteration: it.iteration, passed: it.test_outcomes.filter((o) => o.passed).length, total: it.test_outcomes.length });
     // The report does not time the phases; mark the ones this mode goes through as done.
     for (const phase of phasesFor(mode)) {
-      if (phase === "criteria" || (phase === "remediate" && !it.remediation_summary)) continue;
+      if (phase === "criteria" || phase === "guard" || (phase === "remediate" && !it.remediation_summary)) continue;
       push("phase", { iteration: it.iteration, phase, status: "done" });
     }
     push("criteria", { iteration: it.iteration, accepted: it.criteria.every((c) => c.passed || !c.required), items: it.criteria });
+  }
+  if (r.guard && r.iterations.length) {
+    const iteration = r.iterations[r.iterations.length - 1].iteration;
+    push("phase", { iteration, phase: "guard", status: r.guard.status === "generated" ? "done" : "failed", detail: r.guard.measurement?.summary ?? r.guard.reason });
+    push("guard.spec", { iteration, spec: r.guard, error: r.guard.status === "generated" ? null : r.guard.reason });
   }
   if (r.finished_at) t = Date.parse(r.finished_at) / 1000;
   push("run.finished", { accepted: r.accepted, verdict: r.verdict, findings: r.findings, final_version: r.iterations.length - 1 });

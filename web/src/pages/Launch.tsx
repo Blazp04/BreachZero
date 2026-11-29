@@ -21,7 +21,7 @@ import { PageChrome } from "../launch/chrome";
 import { HeroScreen, type HeroCtx } from "../launch/hero";
 import { DEFAULT_GOAL_USD, FOCUS_AREAS, campaignUrl, createCampaign, sourceLabel, type Campaign, type Funding, type Source } from "../lib/campaigns";
 import { parseRepo, useRepoCheck } from "../lib/github";
-import { connect, disconnect, hasBrowserWallet, shortAddress, useWallet } from "../lib/wallet";
+import { connect, disconnect, hasBrowserWallet, shortAddress, useWallet } from "../lib/publicWallet";
 
 const DISPLAY = "font-display font-bold tracking-[-0.04em]";
 

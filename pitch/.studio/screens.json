@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "platform": "static",
+  "devUrl": "http://localhost:8080",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "screens": [
+    {
+      "id": "title",
+      "name": "BreachZero — Zadnji napad prije produkcije.",
+      "route": "/#1",
+      "file": "deck/index.html",
+      "group": "Uvod",
+      "description": "Dark title slide: animated mark, BreachZero wordmark and tagline."
+    },
+    {
+      "id": "problem-news",
+      "name": "13 zaraženih paketa za .NET.",
+      "route": "/#2",
+      "file": "deck/index.html",
+      "group": "Problem",
+      "description": "Dark news slide: infected .NET packages found two days ago."
+    },
+    {
+      "id": "problem-impact",
+      "name": "Zaražen je i Microsoftov paket.",
+      "route": "/#3",
+      "file": "deck/index.html",
+      "group": "Problem",
+      "description": "agent-framework on PyPI: 192,534 monthly downloads, credential theft."
+    },
+    {
+      "id": "problem-clock-forward",
+      "name": "Ordinary software recovers",
+      "route": "/#4",
+      "file": "deck/index.html",
+      "group": "Problem",
+      "description": "Animated clock and timeline: infected version published, pulled at +40:00, patched, back to normal."
+    },
+    {
+      "id": "problem-clock-rewind",
+      "name": "Zamislite isti scenarij. Samo u Solidityju.",
+      "route": "/#5",
+      "file": "deck/index.html",
+      "group": "Problem",
+      "description": "Same timeline rewound to a smart-contract deploy."
+    },
+    {
+      "id": "problem-dao",
+      "name": "Truebit je opljačkan.",
+      "route": "/#6",
+      "file": "deck/index.html",
+      "group": "Problem",
+      "description": "Dark slide, 2 steps: date 8. 1. 2026. → \"Truebit je opljačkan.\" with a short description (8.535 ETH, ~26 M $, integer overflow) → \"Nema updatea\"."
+    },
+    {
+      "id": "problem-ai-attackers",
+      "name": "Napadači više nisu samo ljudi.",
+      "route": "/#7",
+      "file": "deck/index.html",
+      "group": "Problem",
+      "description": "2 steps: AI attackers and audited protocols that were still hacked."
+    },
+    {
+      "id": "solution",
+      "name": "BreachZero — Napada vaš pametni ugovor prije nego što to učini netko drugi.",
+      "route": "/#8",
+      "file": "deck/index.html",
+      "group": "Rješenje",
+      "description": "Dark hero slide introducing the product."
+    },
+    {
+      "id": "demo-attack",
+      "name": "Napadamo ga na sve poznate načine.",
+      "route": "/#9",
+      "file": "deck/index.html",
+      "group": "Demo",
+      "description": "Pre-deploy demo on CommunityVault.sol with the media/run.mp4 recording."
+    },
+    {
+      "id": "demo-proof",
+      "name": "Nijedan nalaz ne prihvaćamo na riječ.",
+      "route": "/#10",
+      "file": "deck/index.html",
+      "group": "Demo",
+      "description": "Every finding must break the contract to count."
+    },
+    {
+      "id": "demo-fix",
+      "name": "Popravlja samo kod, nikad testove.",
+      "route": "/#11",
+      "file": "deck/index.html",
+      "group": "Demo",
+      "description": "1 step: fix, re-attack and result."
+    },
+    {
+      "id": "monitor",
+      "name": "Nakon deploya počinje pravi rat.",
+      "route": "/#12",
+      "file": "deck/index.html",
+      "group": "Nakon deploya",
+      "description": "2 steps: the monitor watches every transaction, with the media/monitor.mp4 recording."
+    },
+    {
+      "id": "market",
+      "name": "Ugovora je sve više.",
+      "route": "/#13",
+      "file": "deck/index.html",
+      "group": "Tržište",
+      "description": "Growing contract count and auditor wait lists."
+    },
+    {
+      "id": "business-model",
+      "name": "Prodajemo izravno timovima koji grade na pametnim ugovorima.",
+      "route": "/#14",
+      "file": "deck/index.html",
+      "group": "Poslovni model"
+    },
+    {
+      "id": "competition",
+      "name": "Drugi rade dio posla.",
+      "route": "/#15",
+      "file": "deck/index.html",
+      "group": "Konkurencija",
+      "description": "Others cover part of the job; BreachZero closes the loop."
+    },
+    {
+      "id": "team",
+      "name": "Mi gradimo BreachZero.",
+      "route": "/#16",
+      "file": "deck/index.html",
+      "group": "Tim",
+      "description": "Security, AI and leadership."
+    },
+    {
+      "id": "close",
+      "name": "BreachZero. — Zadnji napad prije produkcije.",
+      "route": "/#17",
+      "file": "deck/index.html",
+      "group": "Kraj",
+      "description": "Dark closing slide with the team names."
+    }
+  ]
+}

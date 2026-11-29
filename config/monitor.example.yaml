@@ -3,6 +3,11 @@
 # authorization file and operator confirmation on any non-sandbox chain.
 
 trace_all_txs: false             # true = trace every tx (catches internal calls; expensive on public nodes)
+watch_deployments: true          # read the code of every newly deployed contract and alert when it embeds a watched
+                                 # address (attack_contract_deployed). Costs a receipt and a code read per deployment
+                                 # tx. Contracts created through a factory are only seen in txs that are traced anyway
+                                 # (trace_all_txs, or the tx touches a watched contract). Deployments by trusted_admins
+                                 # are ignored. This is a precursor signal: integrators deploy such contracts too.
 
 contracts:
   - address: "0x5FbDB2315678afecb367f032d93F642f64180aa3"
@@ -27,3 +32,8 @@ thresholds:
   burst_window_blocks: 20        # ... within this many blocks
   correlation_window_blocks: 50  # distinct detectors from one sender within window -> critical sequence alert
   fresh_contract_blocks: 50      # caller contract deployed within N blocks -> alert
+  drain_window_blocks: 25        # outflow_burst: ETH outflows are summed over this many blocks ...
+  drain_pct: 30                  # ... critical alert when the sum reaches this % of the balance at the window start
+  drain_min_txs: 3               # ... across at least this many txs (never fewer than 2; one tx is value_outflow's
+                                 # job). One alert per burst: it re-arms when the sum is back under drain_pct or
+                                 # after a full window. Needs debug_traceTransaction, like value_outflow.

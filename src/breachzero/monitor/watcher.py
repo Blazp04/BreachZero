@@ -27,6 +27,9 @@ DEFAULT_THRESHOLDS = {
     "burst_window_blocks": 20,
     "correlation_window_blocks": 50,
     "fresh_contract_blocks": 50,
+    "drain_window_blocks": 25,       # outflow_burst: native outflows are summed over this many blocks
+    "drain_pct": 30.0,               # ... and compared with this % of the balance at the window start
+    "drain_min_txs": 3,              # ... once at least this many transactions contributed (never fewer than 2)
 }
 
 
@@ -44,6 +47,10 @@ class MonitorConfig:
     # Trace every transaction to catch internal calls into watched contracts that emit no
     # events. Cheap on a dev chain, expensive on a public node; off by default.
     trace_all_txs: bool = False
+    # Read the code of every contract created in a block and alert when it names a watched
+    # contract. Costs a receipt and a code read per deployment transaction. Creations made inside
+    # another call (factories) are only seen in traces that were fetched anyway.
+    watch_deployments: bool = True
 
     @classmethod
     def load(cls, path: Path | None, *, rpc: str, contracts: list[str], **kw) -> "MonitorConfig":
@@ -65,8 +72,9 @@ class MonitorConfig:
             ))
         th = dict(DEFAULT_THRESHOLDS)
         th.update(data.get("thresholds", {}))
-        if "trace_all_txs" in data:
-            kw.setdefault("trace_all_txs", bool(data["trace_all_txs"]))
+        for switch in ("trace_all_txs", "watch_deployments"):
+            if switch in data:
+                kw.setdefault(switch, bool(data[switch]))
         return cls(rpc=rpc, contracts=watched, thresholds=th, **kw)
 
 
@@ -150,19 +158,49 @@ class Monitor:
     def _native_flows(frame: dict | None, addr: str) -> tuple[int, int, str | None]:
         out = inn = 0
         caller = None
-        stack = [frame] if frame else []
+        # A transfer only happened if neither its own frame nor any enclosing frame reverted: a
+        # reverted parent undoes the transfers of children that succeeded on their own.
+        stack = [(frame, False)] if frame else []
         while stack:
-            f = stack.pop()
+            f, undone = stack.pop()
+            undone = undone or f.get("error") is not None
             v = int(f.get("value") or "0x0", 16) if isinstance(f.get("value"), str) else int(f.get("value") or 0)
-            if f.get("type") in ("CALL", "CREATE", "CREATE2", "SELFDESTRUCT") and f.get("error") is None:
+            if f.get("type") in ("CALL", "CREATE", "CREATE2", "SELFDESTRUCT") and not undone:
                 if (f.get("from") or "").lower() == addr:
                     out += v
                 if (f.get("to") or "").lower() == addr:
                     inn += v
             if (f.get("to") or "").lower() == addr and caller is None:
                 caller = (f.get("from") or "").lower()
-            stack.extend(f.get("calls") or [])
+            stack.extend((c, undone) for c in f.get("calls") or [])
         return out, inn, caller
+
+    def _receipt(self, tx_hash: str) -> dict:
+        receipt = dict(self.w3.eth.get_transaction_receipt(tx_hash))
+        receipt["logs"] = [dict(l) for l in receipt.get("logs", [])]
+        return receipt
+
+    def _code(self, addr: str, block: int) -> bytes:
+        try:
+            return bytes(self.w3.eth.get_code(Web3.to_checksum_address(addr), block_identifier=block))
+        except Exception:
+            return b""
+
+    def _creations(self, tx: dict, trace: dict | None, receipt: dict | None, block: int) -> list[D.Creation]:
+        """Contracts this transaction created and that still exist after it. With a trace, every
+        CREATE/CREATE2 frame; without one, only a deployment transaction (named by its receipt)."""
+        if trace is not None:
+            found = D.creations_in_trace(trace)
+            for c in found:
+                if not c.runtime_code:  # the tracer gave no deployed code: ask the node before trusting "empty"
+                    c.runtime_code = self._code(c.address, block)
+            return found
+        created = (receipt or {}).get("contractAddress")
+        if not created or tx.get("to") or int(receipt.get("status", 1)) != 1:
+            return []
+        return [D.Creation(deployer=(tx.get("from") or "").lower(), address=created.lower(),
+                           init_code=D._bytes(tx.get("input") or tx.get("data")),
+                           runtime_code=self._code(created, block))]
 
     # ------------------------------------------------------------------ main
     def process_block(self, n: int) -> list[Alert]:
@@ -186,27 +224,44 @@ class Monitor:
                 # Internal calls (e.g. via an attack contract) only show up in the trace.
                 trace = self._trace(h)
                 relevant = list(dict.fromkeys(relevant + [a for a in self.watched if self._touches(trace, a)]))
-            if not relevant:
+            # Deployments are checked for every transaction, whether or not it touches a watched
+            # contract: an attack contract is usually deployed before it is first used.
+            receipt = None
+            creations: list[D.Creation] = []
+            if self.cfg.watch_deployments and (trace is not None or not to):
+                try:
+                    receipt = self._receipt(h) if trace is None else None
+                    creations = self._creations(txd, trace, receipt, n)
+                except Exception:
+                    pass  # a failed read here must not stop the other detectors from seeing this transaction
+            referenced = [a for a in self.watched
+                          if a not in relevant and any(D.creation_reference(x, a) for x in creations)]
+            if not relevant and not referenced:
                 continue
-            touched += 1
-            receipt = dict(self.w3.eth.get_transaction_receipt(h))
-            receipt["logs"] = [dict(l) for l in receipt.get("logs", [])]
-            for addr in relevant:
+            if relevant:
+                touched += 1
+            if receipt is None:
+                receipt = self._receipt(h)
+            for addr in relevant + referenced:
                 c = self.watched[addr]
+                touches = addr in relevant
                 out, inn, caller = self._native_flows(trace, addr)
                 ctx = D.TxContext(chain_id=self.chain_id, block=n, tx=txd, receipt=receipt, trace=trace, watched=c,
-                                  native_out=out, native_in=inn, direct_caller=caller)
-                try:
-                    ctx.balance_before = self.w3.eth.get_balance(c.address, block_identifier=n - 1)
-                except Exception:
-                    pass
-                if caller and caller != ctx.sender:
-                    ctx.caller_code_age = self._code_age(caller, n)
-                ctx.token_outflows = self._token_outflows(receipt, addr, n)
+                                  native_out=out, native_in=inn, direct_caller=caller, creations=creations)
+                if touches:
+                    try:
+                        ctx.balance_before = self.w3.eth.get_balance(c.address, block_identifier=n - 1)
+                    except Exception:
+                        pass
+                    if caller and caller != ctx.sender:
+                        ctx.caller_code_age = self._code_age(caller, n)
+                    ctx.token_outflows = self._token_outflows(receipt, addr, n)
                 alerts: list[Alert] = []
                 for det in D.DETECTORS:
                     if det is D.state_probes:
                         continue
+                    if not touches and det is not D.attack_contract_deployed:
+                        continue  # the tx only deployed code naming this contract; nothing else applies
                     alerts += det(ctx, self.state, self.cfg.thresholds)
                 alerts = D.correlate(alerts, ctx, self.state, self.cfg.thresholds)
                 new_alerts += alerts

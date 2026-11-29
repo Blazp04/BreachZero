@@ -21,7 +21,7 @@ export function ShieldRing({ passed, total, size = 26, stroke, running, children
     const p = (a: number) => `${c + r * Math.cos(rad(a))} ${c + r * Math.sin(rad(a))}`;
     return `M ${p(a0)} A ${r} ${r} 0 0 1 ${p(a1)}`;
   };
-  const color = (i: number) => (total === 0 ? "var(--color-line)" : i < passed ? "var(--color-ok)" : "var(--color-signal)");
+  const color = (i: number) => (total === 0 ? "var(--color-line)" : i < passed ? "var(--color-ok)" : "var(--color-bad)");
   return (
     <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="absolute inset-0" aria-hidden>
